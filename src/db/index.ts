@@ -8,9 +8,10 @@ declare global {
 
 export function isPostgresConfigured(): boolean {
   return Boolean(
-    process.env['SQL_HOST'] &&
-      process.env['SQL_DB_NAME'] &&
-      process.env['SQL_USER']
+    process.env['DATABASE_URL'] ||
+      (process.env['SQL_HOST'] &&
+        process.env['SQL_DB_NAME'] &&
+        process.env['SQL_USER'])
   );
 }
 
@@ -19,11 +20,17 @@ export const createPool = () => {
     return null;
   }
   if (!global._postgresPool) {
+    const databaseUrl = process.env['DATABASE_URL'];
+    const connectionConfig = databaseUrl
+      ? { connectionString: databaseUrl }
+      : {
+          host: process.env['SQL_HOST'],
+          user: process.env['SQL_USER'],
+          password: process.env['SQL_PASSWORD'],
+          database: process.env['SQL_DB_NAME'],
+        };
     global._postgresPool = new Pool({
-      host: process.env['SQL_HOST'],
-      user: process.env['SQL_USER'],
-      password: process.env['SQL_PASSWORD'],
-      database: process.env['SQL_DB_NAME'],
+      ...connectionConfig,
       max: 10,
       idleTimeoutMillis: 20_000,
       connectionTimeoutMillis: 15_000,

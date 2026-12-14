@@ -30,7 +30,7 @@ import {
 } from './server/store.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PORT = 3000;
+const PORT = Number(process.env['PORT'] || 3000);
 const isProd = process.env.NODE_ENV === 'production';
 
 function extractCookieToken(cookieHeader?: string): string | null {
