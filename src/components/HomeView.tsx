@@ -494,10 +494,15 @@ export function HomeView({
           <div className="flex items-start sm:items-center gap-4 sm:gap-5">
             <div className="home-main-logo w-32 h-32 sm:w-36 sm:h-36 lg:w-40 lg:h-40 rounded-[1.75rem] overflow-hidden border border-amber-400/35 dark:border-amber-400/45 bg-[#161618] shrink-0 flex items-center justify-center">
               {!heroImgFailed ? (
-                <img
-                  src="/assets/aistudio/1797083378671_bf045f2e.jpg"
-                  alt={`${brandName} emblem`}
-                  referrerPolicy="no-referrer"
+                <video
+                  src="/assets/startup-animation.mp4"
+                  poster="/assets/aistudio/1797083378671_bf045f2e.jpg"
+                  aria-label={`${brandName} animated emblem`}
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  preload="metadata"
                   onError={() => setHeroImgFailed(true)}
                   className="w-full h-full object-cover"
                 />
@@ -509,10 +514,8 @@ export function HomeView({
             </div>
 
             <div className="space-y-1.5 min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-stone-500 dark:text-stone-400">
-                <span className="font-semibold text-amber-600 dark:text-amber-400">{brandName}</span>
-                <span aria-hidden="true">·</span>
-                <span>Provably Fair Crypto Gaming</span>
+              <div className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight bg-gradient-to-r from-red-600 via-amber-600 to-orange-500 dark:from-red-400 dark:via-amber-300 dark:to-orange-400 bg-clip-text text-transparent">
+                {brandName}
               </div>
               <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-stone-950 dark:text-white leading-tight text-balance">
                 Select a Gaming Zone

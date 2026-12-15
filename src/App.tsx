@@ -1123,35 +1123,37 @@ export default function App() {
       )}
 
       {siteSettings.announcementEnabled && siteSettings.announcementText.trim() && (
-        <div
-          className={`px-4 py-2 border-b text-xs flex flex-wrap items-center justify-center gap-3 ${
-            siteSettings.announcementTone === 'amber'
-              ? 'bg-amber-500/15 border-amber-500/35 text-amber-900 dark:text-amber-200'
-              : siteSettings.announcementTone === 'rose'
-                ? 'bg-rose-500/15 border-rose-500/35 text-rose-900 dark:text-rose-200'
-                : siteSettings.announcementTone === 'cyan'
-                  ? 'bg-cyan-500/15 border-cyan-500/35 text-cyan-900 dark:text-cyan-200'
-                  : 'bg-emerald-500/15 border-emerald-500/35 text-emerald-900 dark:text-emerald-200'
-          }`}
-        >
-          <div className="flex items-center gap-2 font-medium">
-            <Megaphone className="w-3.5 h-3.5 shrink-0" />
-            <span>{siteSettings.announcementText}</span>
+        <div className="px-3 py-2 sm:px-5">
+          <div
+            className={`mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-3 rounded-xl border px-3.5 py-2.5 text-xs shadow-sm ${
+              siteSettings.announcementTone === 'amber'
+                ? 'bg-amber-500/15 border-amber-500/35 text-amber-900 dark:text-amber-200'
+                : siteSettings.announcementTone === 'rose'
+                  ? 'bg-rose-500/15 border-rose-500/35 text-rose-900 dark:text-rose-200'
+                  : siteSettings.announcementTone === 'cyan'
+                    ? 'bg-cyan-500/15 border-cyan-500/35 text-cyan-900 dark:text-cyan-200'
+                    : 'bg-emerald-500/15 border-emerald-500/35 text-emerald-900 dark:text-emerald-200'
+            }`}
+          >
+            <div className="flex items-center gap-2 font-medium">
+              <Megaphone className="w-3.5 h-3.5 shrink-0" />
+              <span>{siteSettings.announcementText}</span>
+            </div>
+            {siteSettings.announcementCtaLabel.trim() &&
+              siteSettings.announcementCtaTarget !== 'none' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (siteSettings.announcementCtaTarget === 'wallet') setSection('wallet');
+                    else if (siteSettings.announcementCtaTarget === 'rain') setSection('rain');
+                    else if (siteSettings.announcementCtaTarget === 'games') setSection('games');
+                  }}
+                  className="rounded-lg bg-slate-900/10 px-2.5 py-1 font-bold text-[11px] cursor-pointer transition-colors hover:bg-slate-900/20 dark:bg-white/10 dark:hover:bg-white/20"
+                >
+                  {siteSettings.announcementCtaLabel}
+                </button>
+              )}
           </div>
-          {siteSettings.announcementCtaLabel.trim() &&
-            siteSettings.announcementCtaTarget !== 'none' && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (siteSettings.announcementCtaTarget === 'wallet') setSection('wallet');
-                  else if (siteSettings.announcementCtaTarget === 'rain') setSection('rain');
-                  else if (siteSettings.announcementCtaTarget === 'games') setSection('games');
-                }}
-                className="px-2.5 py-1 rounded bg-slate-900/10 dark:bg-white/10 hover:bg-slate-900/20 dark:hover:bg-white/20 font-bold text-[11px] cursor-pointer transition-colors"
-              >
-                {siteSettings.announcementCtaLabel}
-              </button>
-            )}
         </div>
       )}
 
