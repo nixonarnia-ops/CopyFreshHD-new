@@ -49,6 +49,7 @@ export const ALL_GAME_TYPES: GameType[] = [
   'slide',
   'color_game',
   'sands_of_amun',
+  'ludo',
 ];
 
 export const DEFAULT_GAME_HOUSE_EDGES: Record<GameType, number> = {
@@ -63,6 +64,7 @@ export const DEFAULT_GAME_HOUSE_EDGES: Record<GameType, number> = {
   slide: 1,
   color_game: 1,
   sands_of_amun: 1,
+  ludo: 2,
 };
 
 export function sanitizeGameHouseEdges(
@@ -592,6 +594,7 @@ function createInitialStore(): StoreState {
     wagerRainHistory: [],
     adminLogs: [],
     emailLogs: [],
+    ludoMatches: [],
   };
 }
 
@@ -755,6 +758,7 @@ async function performInitialDbLoad(): Promise<void> {
   store.adminLogs = snapshot.adminLogs;
   store.emailLogs = snapshot.emailLogs;
   store.kycDocumentHashes = snapshot.kycDocumentHashes;
+  store.ludoMatches = Array.isArray(snapshot.ludoMatches) ? snapshot.ludoMatches : [];
 
   const balanceRounds = snapshot.rainRounds
     .filter((r) => (r.rainType || 'balance') === 'balance')

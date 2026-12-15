@@ -94,7 +94,12 @@ export function hmacSha256Hex(serverSeed: string, message: string): string {
 /**
  * Deterministic uniform float in [0, 1) derived from HMAC-SHA256(serverSeed, `${clientSeed}:${nonce}:${cursor}`)
  */
-export function fairFloat(serverSeed: string, clientSeed: string, nonce: number, cursor = 0): number {
+export function fairFloat(
+  serverSeed: string,
+  clientSeed: string,
+  nonce: number,
+  cursor: number | string = 0
+): number {
   const hash = hmacSha256Buffer(serverSeed, `${clientSeed}:${nonce}:${cursor}`);
   // Use first 4 bytes for 32-bit precision
   const intVal = hash.readUInt32BE(0);

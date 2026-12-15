@@ -1,30 +1,38 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
+  ArrowDownToLine,
   ArrowRight,
+  ArrowUpFromLine,
   Check,
   CheckCircle2,
+  ChevronDown,
   CloudRain,
   Copy,
   Download,
   ExternalLink,
   Gift,
   Headphones,
+  Palette,
   RefreshCw,
   Search,
+  ShieldCheck,
   Ticket,
   Upload,
   Wallet,
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
+import { WALLET_THEME_SPECS } from '../lib/walletTheme';
 import type {
   ClientUser,
   DepositCurrencyConfig,
   SiteSettings,
   TransactionRecord,
   UsdtNetwork,
+  WalletType,
 } from '../types';
 import { CurrencyBadge, formatCryptoAmount, formatUsd, NetworkLabel } from './CryptoIcon';
+import { SmartBalanceIcon } from './SmartBalanceIcon';
 
 const DEFAULT_FALLBACK_USDT_ADDRESS = '0x9b2ebB098CF9dD0Cf0C461Ed50145864D960550c';
 
@@ -32,7 +40,9 @@ interface WalletViewProps {
   user: ClientUser | null;
   siteSettings?: SiteSettings;
   depositCurrencies?: DepositCurrencyConfig[];
+  selectedWallet?: WalletType;
   refreshTick?: number;
+  onSelectWallet?: (wallet: WalletType) => void;
   onUserUpdate: (u: ClientUser) => void;
   onDepositCurrenciesUpdated?: (currencies: DepositCurrencyConfig[]) => void;
   onRequireAuth: () => void;
@@ -42,14 +52,23 @@ export function WalletView({
   user,
   siteSettings,
   depositCurrencies = [],
+  selectedWallet = 'main',
   refreshTick = 0,
+  onSelectWallet,
   onUserUpdate,
   onDepositCurrenciesUpdated,
   onRequireAuth,
 }: WalletViewProps) {
   const [walletTab, setWalletTab] = useState<'deposit' | 'withdraw'>('deposit');
+  const [activeDetailWallet, setActiveDetailWallet] = useState<WalletType>(selectedWallet);
+  const [detailExpanded, setDetailExpanded] = useState(true);
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const cashierPanelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setActiveDetailWallet(selectedWallet);
+  }, [selectedWallet]);
 
   // Build enabled deposit currencies (always falling back to default USDT ERC20 & BEP20)
   const fallbackDefaults: DepositCurrencyConfig[] = [
@@ -93,7 +112,9 @@ export function WalletView({
   const [depLoading, setDepLoading] = useState(false);
   const [depMsg, setDepMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [checkingTxId, setCheckingTxId] = useState<string | null>(null);
-  const [pendingCheckMsg, setPendingCheckMsg] = useState<Record<string, { ok: boolean; text: string }>>({});
+  const [pendingCheckMsg, setPendingCheckMsg] = useState<
+    Record<string, { ok: boolean; text: string }>
+  >({});
 
   // Withdraw state (USDT ERC20 / BEP20)
   const [wdNetwork, setWdNetwork] = useState<UsdtNetwork>('ERC20');
@@ -116,8 +137,12 @@ export function WalletView({
   const [cashCodeMsg, setCashCodeMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Improved Transaction History filters
-  const [txTypeFilter, setTxTypeFilter] = useState<'all' | 'deposits' | 'withdrawals' | 'rain_bonus' | 'tips_games'>('all');
-  const [txStatusFilter, setTxStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
+  const [txTypeFilter, setTxTypeFilter] = useState<
+    'all' | 'deposits' | 'withdrawals' | 'rain_bonus' | 'tips_games'
+  >('all');
+  const [txStatusFilter, setTxStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>(
+    'all'
+  );
   const [txSearch, setTxSearch] = useState('');
   const [showAllTx, setShowAllTx] = useState(false);
   const [copiedTxField, setCopiedTxField] = useState<string | null>(null);
@@ -152,6 +177,22 @@ export function WalletView({
       setSelectedCurrencyId(enabledDepositCurrencies[0].id);
     }
   }, [enabledDepositCurrencies, selectedCurrencyId]);
+
+  const resolveUserNetworkAddress = (network: UsdtNetwork): string => {
+    const userAddr = user?.depositAddresses?.[network];
+    if (
+      userAddr &&
+      userAddr.length >= 10 &&
+      userAddr.toLowerCase() !== DEFAULT_FALLBACK_USDT_ADDRESS.toLowerCase() &&
+      userAddr.toLowerCase() !== '0xb4699ce31109b39dc5c90c1e14d85dbaaeeefe87'
+    ) {
+      return userAddr;
+    }
+    const curMatch = enabledDepositCurrencies.find(
+      (c) => c.symbol.toUpperCase() === 'USDT' && c.network === network
+    );
+    return curMatch?.address || DEFAULT_FALLBACK_USDT_ADDRESS;
+  };
 
   const activeDepositAddress = (() => {
     if (!activeCurrency) return '';
@@ -197,10 +238,13 @@ export function WalletView({
 
   if (!user) {
     return (
-      <div className="bg-white dark:bg-[#18171A] border border-slate-200 dark:border-amber-500/[0.14] rounded-xl p-10 text-center space-y-4">
-        <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">3 Separate USDT Wallets</h2>
+      <div className="wallet-themed-surface border rounded-xl p-10 text-center space-y-4">
+        <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
+          3 Separate USDT Wallets
+        </h2>
         <p className="text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-          Sign in to manage your Main Wallet (0x deposit wager), Rain Wallet, and Bonus Wallet independently on ERC20 and BEP20.
+          Sign in to manage your Main Wallet (0x deposit wager), Rain Wallet, and Bonus Wallet
+          independently on ERC20 and BEP20.
         </p>
         <button
           type="button"
@@ -213,11 +257,16 @@ export function WalletView({
     );
   }
 
+  const copyValue = (key: string, val: string) => {
+    if (!val) return;
+    navigator.clipboard.writeText(val);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(null), 1500);
+  };
+
   const copyActiveAddress = () => {
     if (!activeDepositAddress || !activeCurrency) return;
-    navigator.clipboard.writeText(activeDepositAddress);
-    setCopiedKey(activeCurrency.id);
-    setTimeout(() => setCopiedKey(null), 1500);
+    copyValue(activeCurrency.id, activeDepositAddress);
   };
 
   const handleSelectDepositCurrency = (cur: DepositCurrencyConfig) => {
@@ -233,6 +282,26 @@ export function WalletView({
           : Number(targetTokenAmt.toFixed(6)).toString()
       );
     }
+  };
+
+  const jumpToCashier = (tab: 'deposit' | 'withdraw', cur?: DepositCurrencyConfig) => {
+    setWalletTab(tab);
+    if (cur) {
+      handleSelectDepositCurrency(cur);
+    }
+    requestAnimationFrame(() => {
+      cashierPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
+  const handleWalletCardClick = (walletId: WalletType) => {
+    if (activeDetailWallet === walletId && detailExpanded) {
+      setDetailExpanded(false);
+    } else {
+      setActiveDetailWallet(walletId);
+      setDetailExpanded(true);
+    }
+    onSelectWallet?.(walletId);
   };
 
   const handleDeposit = async (e: React.FormEvent) => {
@@ -478,303 +547,685 @@ export function WalletView({
   const canTransferRain = rainUsdt > 0.0001 && rainWagerLeft <= 0.005;
   const canTransferBonus = bonusUsdt > 0.0001 && bonusWagerLeft <= 0.005;
 
+  const erc20Addr = resolveUserNetworkAddress('ERC20');
+  const bep20Addr = resolveUserNetworkAddress('BEP20');
+
+  const walletCards: {
+    id: WalletType;
+    title: string;
+    subtitle: string;
+    balance: number;
+    progressPct: number;
+    tag: string;
+    themeLabel: string;
+    icon: typeof Wallet;
+    cardBorderActive: string;
+    labelText: string;
+    balanceText: string;
+    pillClass: string;
+    hintLine: string;
+  }[] = [
+    {
+      id: 'main',
+      title: 'Main Wallet',
+      subtitle: 'ERC20 / BEP20 · Instant Withdraw',
+      balance: mainUsdt,
+      progressPct: 100,
+      tag: '0x WAGER',
+      themeLabel: WALLET_THEME_SPECS.main.tag,
+      icon: Wallet,
+      cardBorderActive:
+        'border-amber-500 ring-2 ring-amber-500/20 shadow-[0_12px_28px_-14px_rgba(245,158,11,0.5)]',
+      labelText: 'text-amber-700 dark:text-amber-300',
+      balanceText: 'text-stone-950 dark:text-white',
+      pillClass: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/35',
+      hintLine: 'Zero playthrough on deposits · Withdraw anytime',
+    },
+    {
+      id: 'rain',
+      title: 'Rain Wallet',
+      subtitle: 'Hourly Rainbot & Chat Drops',
+      balance: rainUsdt,
+      progressPct: rainPct,
+      tag: rainWagerLeft > 0.005 ? `${rainPct.toFixed(0)}% WAGER` : 'UNLOCKED',
+      themeLabel: WALLET_THEME_SPECS.rain.tag,
+      icon: CloudRain,
+      cardBorderActive:
+        'border-sky-500 ring-2 ring-sky-500/20 shadow-[0_12px_28px_-14px_rgba(14,165,233,0.5)]',
+      labelText: 'text-sky-700 dark:text-sky-300',
+      balanceText: 'text-sky-900 dark:text-sky-100',
+      pillClass: 'bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-500/35',
+      hintLine:
+        rainWagerLeft > 0.005
+          ? `${formatUsd(rainWagerLeft)} wager left to unlock transfer`
+          : 'Ready to transfer to Main Wallet',
+    },
+    {
+      id: 'bonus',
+      title: 'Bonus Wallet',
+      subtitle: 'Cash Codes & Promo Rewards',
+      balance: bonusUsdt,
+      progressPct: bonusPct,
+      tag: bonusWagerLeft > 0.005 ? `${bonusPct.toFixed(0)}% WAGER` : 'UNLOCKED',
+      themeLabel: WALLET_THEME_SPECS.bonus.tag,
+      icon: Gift,
+      cardBorderActive:
+        'border-rose-500 ring-2 ring-rose-500/20 shadow-[0_12px_28px_-14px_rgba(244,63,94,0.5)]',
+      labelText: 'text-rose-700 dark:text-rose-300',
+      balanceText: 'text-rose-900 dark:text-rose-100',
+      pillClass: 'bg-rose-500/15 text-rose-800 dark:text-rose-300 border-rose-500/35',
+      hintLine:
+        bonusWagerLeft > 0.005
+          ? `${formatUsd(bonusWagerLeft)} wager left to unlock transfer`
+          : 'Ready to transfer to Main Wallet',
+    },
+  ];
+
+  const activeThemeSpec = WALLET_THEME_SPECS[selectedWallet] || WALLET_THEME_SPECS.main;
+  const activeDetailCard =
+    walletCards.find((w) => w.id === activeDetailWallet) || walletCards[0];
+
   return (
-    <div className="space-y-6 animate-fade-up">
-      {/* 3 Separate Currency Wallets: Main Wallet (Yellow), Rain Wallet (Blue), Bonus Wallet (Red) */}
+    <div className="space-y-5 animate-fade-up">
+      {/* 1. Separate Dedicated Deposit Bar */}
+      <section
+        aria-label="Separate Deposit Bar"
+        className="wallet-themed-surface border rounded-2xl p-4 sm:p-5 shadow-sm"
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+            <SmartBalanceIcon
+              walletType={selectedWallet}
+              balance={
+                selectedWallet === 'rain'
+                  ? rainUsdt
+                  : selectedWallet === 'bonus'
+                    ? bonusUsdt
+                    : mainUsdt
+              }
+              progressPct={
+                selectedWallet === 'rain' ? rainPct : selectedWallet === 'bonus' ? bonusPct : 100
+              }
+              size="lg"
+              active
+            />
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-mono uppercase tracking-wider font-bold text-[var(--wallet-accent)]">
+                  Separate Deposit Bar
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-[var(--wallet-accent-soft)] border border-[var(--wallet-border)] text-[var(--wallet-accent)]">
+                  <Palette className="w-3 h-3 shrink-0" />
+                  <span>UI Theme: {activeThemeSpec.tag}</span>
+                </span>
+              </div>
+              <h1 className="font-display text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+                Instant Crypto Deposit &amp; Cashier
+              </h1>
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Deposits credit directly to your Main Wallet (0x wager). Select any wallet below to
+                inspect inside details &amp; switch site UI theme.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => jumpToCashier('deposit')}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-yellow-400 via-amber-400 to-orange-500 hover:brightness-105 text-stone-950 font-bold text-xs shadow-sm cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <ArrowDownToLine className="w-3.5 h-3.5 shrink-0" />
+              <span>Deposit Crypto</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => jumpToCashier('withdraw')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#111113] dark:hover:bg-white/[0.08] border border-slate-200 dark:border-white/[0.1] text-slate-800 dark:text-slate-200 font-semibold text-xs cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <ArrowUpFromLine className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+              <span>Withdraw USDT</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Quick Network / Currency Strip inside Separate Deposit Bar */}
+        {siteSettings?.depositsEnabled !== false && enabledDepositCurrencies.length > 0 && (
+          <div className="mt-4 pt-3.5 border-t border-slate-200/80 dark:border-white/[0.08] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {enabledDepositCurrencies.map((cur) => {
+                const isSelected = cur.id === activeCurrency?.id;
+                return (
+                  <button
+                    key={cur.id}
+                    type="button"
+                    onClick={() => jumpToCashier('deposit', cur)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold cursor-pointer transition-all whitespace-nowrap shrink-0 ${
+                      isSelected
+                        ? 'bg-[var(--wallet-accent-soft)] border-[var(--wallet-border)] text-slate-900 dark:text-white shadow-xs'
+                        : 'bg-slate-50 dark:bg-[#111113] border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/20'
+                    }`}
+                  >
+                    <CurrencyBadge symbol={cur.symbol} size="sm" />
+                    <span>
+                      {cur.symbol} · {cur.network}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {activeDepositAddress && activeCurrency && (
+              <div className="flex items-center gap-2 bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-white/[0.08] rounded-xl px-3 py-1.5 min-w-0">
+                <span className="text-[10px] font-mono uppercase text-slate-500 dark:text-slate-400 shrink-0">
+                  {activeCurrency.network} Addr:
+                </span>
+                <span className="text-[11px] font-mono text-slate-800 dark:text-slate-200 truncate max-w-[190px] sm:max-w-[260px]">
+                  {activeDepositAddress}
+                </span>
+                <button
+                  type="button"
+                  onClick={copyActiveAddress}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[var(--wallet-accent-soft)] text-[10.5px] font-mono font-semibold text-[var(--wallet-accent)] hover:brightness-110 cursor-pointer shrink-0"
+                >
+                  {copiedKey === activeCurrency.id ? (
+                    <>
+                      <Check className="w-3 h-3" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3" />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* 2. 3 Clickable Currency Wallets (Smaller Wallet Icons + Bigger Smart Animated Balance Icon) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* 1. Main Wallet Card */}
-        <div className="bg-white dark:bg-[#18171A] border border-yellow-500/45 dark:border-yellow-400/40 rounded-xl p-5 flex flex-col justify-between gap-4 valence-card-hover">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-medium text-yellow-700 dark:text-yellow-400">
-                <Wallet className="w-4 h-4 text-yellow-600 dark:text-yellow-400" />
-                <span>Main Wallet (USDT)</span>
-              </div>
-              <div className="text-2xl sm:text-3xl font-mono tabular-nums font-bold text-slate-900 dark:text-white mt-2 flex items-center gap-2">
-                <CurrencyBadge currency="USDT" size="md" />
-                <span>{formatCryptoAmount(mainUsdt)} USDT</span>
-              </div>
-              <div className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-1">
-                ≈ {formatUsd(mainUsdt)} USD · ERC20 / BEP20
-              </div>
-            </div>
-            <span className="text-[11px] font-mono font-semibold text-yellow-600 dark:text-yellow-400">
-              0x WAGER
-            </span>
-          </div>
+        {walletCards.map((card) => {
+          const SmallIcon = card.icon;
+          const isInspected = detailExpanded && activeDetailWallet === card.id;
+          const isThemeActive = selectedWallet === card.id;
 
-          <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-amber-500/[0.14] rounded-lg p-3 space-y-1.5 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-slate-600 dark:text-slate-400">Deposit Playthrough</span>
-              <span className="font-mono text-yellow-600 dark:text-yellow-400 font-semibold">None (0x)</span>
-            </div>
-            <div className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
-              This is more wallet than casino — deposited funds have zero wagering and can be withdrawn anytime.
-            </div>
-          </div>
-        </div>
-
-        {/* 2. Rain Wallet Card */}
-        <div className="bg-white dark:bg-[#18171A] border border-blue-500/45 dark:border-blue-500/40 rounded-xl p-5 flex flex-col justify-between gap-4 valence-card-hover">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-medium text-blue-700 dark:text-blue-400">
-                <CloudRain className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                <span>Rain Wallet (USDT)</span>
-              </div>
-              <div className="text-2xl sm:text-3xl font-mono tabular-nums font-bold text-blue-700 dark:text-blue-300 mt-2">
-                {formatCryptoAmount(rainUsdt)} USDT
-              </div>
-              <div className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-1">
-                Hourly Rainbot &amp; Bot Rain Drops
-              </div>
-            </div>
-            <span className="text-[11px] font-mono font-semibold text-blue-600 dark:text-blue-400">
-              RAIN
-            </span>
-          </div>
-
-          <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-amber-500/[0.14] rounded-lg p-3 space-y-2.5 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-600 dark:text-slate-400">Wager Requirement (≥1.20x)</span>
-              <span
-                className={`font-mono tabular-nums font-semibold ${
-                  rainWagerLeft > 0.005 ? 'text-blue-700 dark:text-blue-300' : 'text-yellow-600 dark:text-yellow-400'
-                }`}
-              >
-                {rainWagerLeft > 0.005 ? `${formatUsd(rainWagerLeft)} left` : 'Completed (Unlocked)'}
-              </span>
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                <span>
-                  {formatUsd(rainDone)} / {formatUsd(rainTarget)} wagered
+          return (
+            <button
+              key={card.id}
+              type="button"
+              onClick={() => handleWalletCardClick(card.id)}
+              aria-expanded={isInspected}
+              className={`text-left wallet-themed-surface border rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3.5 transition-all duration-200 cursor-pointer valence-card-hover ${
+                isInspected || isThemeActive
+                  ? card.cardBorderActive
+                  : 'border-slate-200 dark:border-white/[0.1] hover:border-slate-300 dark:hover:border-white/25'
+              }`}
+            >
+              {/* Header row with SMALLER wallet icon */}
+              <div className="flex items-center justify-between gap-2 w-full">
+                <span
+                  className={`inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-tight ${card.labelText}`}
+                >
+                  <SmallIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{card.title}</span>
                 </span>
-                <span className={rainPct >= 100 ? 'text-yellow-600 dark:text-yellow-400 font-semibold' : 'text-blue-700 dark:text-blue-300'}>
-                  {rainPct.toFixed(0)}%
+                <span
+                  className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold whitespace-nowrap shrink-0 ${card.pillClass}`}
+                >
+                  {card.tag}
                 </span>
               </div>
-              <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
-                <div
-                  className={`h-full transition-all duration-300 ${
-                    rainPct >= 100 ? 'bg-yellow-400' : 'bg-blue-600 dark:bg-blue-500'
-                  }`}
-                  style={{ width: `${rainPct}%` }}
+
+              {/* Main row with BIGGER Smart Animated Balance Icon + Balance */}
+              <div className="flex items-center gap-3.5 min-w-0 w-full">
+                <SmartBalanceIcon
+                  walletType={card.id}
+                  balance={card.balance}
+                  progressPct={card.progressPct}
+                  size="lg"
+                  active={isThemeActive || isInspected}
                 />
-              </div>
-            </div>
-
-            {rainMsg && (
-              <div
-                className={`text-[11px] font-mono ${
-                  rainMsg.ok ? 'text-blue-600 dark:text-blue-400' : 'text-red-600 dark:text-red-400'
-                }`}
-              >
-                {rainMsg.text}
-              </div>
-            )}
-
-            {canTransferRain ? (
-              <div className="space-y-2 pt-0.5">
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="number"
-                    step="any"
-                    min="0.0001"
-                    max={rainUsdt}
-                    value={rainTransferInput}
-                    onChange={(e) => setRainTransferInput(e.target.value)}
-                    placeholder={`Amount (Max ${formatCryptoAmount(rainUsdt)})`}
-                    className="flex-1 min-w-0 bg-white dark:bg-[#18171A] border border-slate-300 dark:border-white/[0.1] rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setRainTransferInput(formatCryptoAmount(rainUsdt * 0.5))}
-                    className="px-2 py-1.5 rounded-lg bg-white hover:bg-slate-100 dark:bg-[#18171A] dark:hover:bg-white/10 border border-slate-300 dark:border-white/[0.1] text-[10px] font-mono text-slate-700 dark:text-slate-300 cursor-pointer shrink-0"
+                <div className="min-w-0 flex-1">
+                  <div
+                    className={`text-2xl sm:text-[26px] font-mono tabular-nums font-extrabold truncate leading-tight ${card.balanceText}`}
                   >
-                    50%
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRainTransferInput(formatCryptoAmount(rainUsdt))}
-                    className="px-2 py-1.5 rounded-lg bg-white hover:bg-slate-100 dark:bg-[#18171A] dark:hover:bg-white/10 border border-slate-300 dark:border-white/[0.1] text-[10px] font-mono text-blue-700 dark:text-blue-300 cursor-pointer shrink-0"
-                  >
-                    Max
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  disabled={rainLoading}
-                  onClick={() => void handleTransferRain()}
-                  className="w-full py-2 px-3 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  <span>
-                    {rainLoading
-                      ? 'Transferring...'
-                      : rainTransferInput.trim()
-                      ? `Transfer ${rainTransferInput.trim()} USDT to Main`
-                      : `Transfer All (${formatCryptoAmount(rainUsdt)} USDT) to Main`}
-                  </span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-1.5 pt-0.5">
-                <button
-                  type="button"
-                  disabled
-                  className="w-full py-2 px-3 rounded-lg bg-slate-100 dark:bg-[#18171A] border border-slate-200 dark:border-amber-500/[0.14] text-slate-500 font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
-                >
-                  <span>
-                    {rainUsdt > 0.0001
-                      ? `Transfer Locked · ${formatUsd(rainWagerLeft)} Wager Left`
-                      : 'Transfer to Main Wallet'}
-                  </span>
-                  <ArrowRight className="w-3.5 h-3.5 opacity-50" />
-                </button>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {rainUsdt > 0.0001
-                    ? 'Select "Rain" inside any game to finish wagering, then transfer to Main Wallet.'
-                    : 'Hourly Rainbot & chat rains credit here without locking your Main Wallet.'}
+                    {formatCryptoAmount(card.balance)}{' '}
+                    <span className="text-xs font-semibold opacity-75">USDT</span>
+                  </div>
+                  <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                    ≈ {formatUsd(card.balance)} USD · {card.subtitle}
+                  </div>
                 </div>
               </div>
-            )}
-          </div>
-        </div>
 
-        {/* 3. Bonus Wallet Card */}
-        <div className="bg-white dark:bg-[#18171A] border border-red-500/45 dark:border-red-500/40 rounded-xl p-5 flex flex-col justify-between gap-4 valence-card-hover">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-medium text-red-700 dark:text-red-400">
-                <Gift className="w-4 h-4 text-red-600 dark:text-red-400" />
-                <span>Bonus Wallet (USDT)</span>
-              </div>
-              <div className="text-2xl sm:text-3xl font-mono tabular-nums font-bold text-red-700 dark:text-red-400 mt-2">
-                {formatCryptoAmount(bonusUsdt)} USDT
-              </div>
-              <div className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-1">
-                Promotional Credits · Transferable to Main
-              </div>
-            </div>
-            <span className="text-[11px] font-mono font-semibold text-red-600 dark:text-red-400">
-              BONUS
-            </span>
-          </div>
-
-          <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-amber-500/[0.14] rounded-lg p-3 space-y-2.5 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-600 dark:text-slate-400">Wager Requirement (≥1.20x)</span>
-              <span
-                className={`font-mono tabular-nums font-semibold ${
-                  bonusWagerLeft > 0.005 ? 'text-red-600 dark:text-red-400' : 'text-yellow-600 dark:text-yellow-400'
-                }`}
-              >
-                {bonusWagerLeft > 0.005 ? `${formatUsd(bonusWagerLeft)} left` : 'Completed (Unlocked)'}
-              </span>
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                <span>
-                  {formatUsd(bonusDone)} / {formatUsd(bonusTarget)} wagered
+              {/* Footer hint & click-to-inspect indicator */}
+              <div className="pt-2.5 border-t border-slate-200/75 dark:border-white/[0.08] flex items-center justify-between gap-2 w-full text-[11px]">
+                <span className="text-slate-600 dark:text-slate-400 truncate">
+                  {card.hintLine}
                 </span>
-                <span className={bonusPct >= 100 ? 'text-yellow-600 dark:text-yellow-400 font-semibold' : 'text-red-700 dark:text-red-400'}>
-                  {bonusPct.toFixed(0)}%
+                <span
+                  className={`inline-flex items-center gap-1 font-mono font-semibold shrink-0 ${card.labelText}`}
+                >
+                  <span>{isInspected ? 'Inside Open' : 'View Details'}</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                      isInspected ? 'rotate-180' : ''
+                    }`}
+                  />
                 </span>
               </div>
-              <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
-                <div
-                  className={`h-full transition-all duration-300 ${
-                    bonusPct >= 100 ? 'bg-yellow-400' : 'bg-red-600 dark:bg-red-500'
-                  }`}
-                  style={{ width: `${bonusPct}%` }}
-                />
-              </div>
-            </div>
-
-            {bonusMsg && (
-              <div
-                className={`text-[11px] font-mono ${
-                  bonusMsg.ok ? 'text-blue-600 dark:text-blue-400' : 'text-red-600 dark:text-red-400'
-                }`}
-              >
-                {bonusMsg.text}
-              </div>
-            )}
-
-            {canTransferBonus ? (
-              <div className="space-y-2 pt-0.5">
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="number"
-                    step="any"
-                    min="0.0001"
-                    max={bonusUsdt}
-                    value={bonusTransferInput}
-                    onChange={(e) => setBonusTransferInput(e.target.value)}
-                    placeholder={`Amount (Max ${formatCryptoAmount(bonusUsdt)})`}
-                    className="flex-1 min-w-0 bg-white dark:bg-[#18171A] border border-slate-300 dark:border-white/[0.1] rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-red-500"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setBonusTransferInput(formatCryptoAmount(bonusUsdt * 0.5))}
-                    className="px-2 py-1.5 rounded-lg bg-white hover:bg-slate-100 dark:bg-[#18171A] dark:hover:bg-white/10 border border-slate-300 dark:border-white/[0.1] text-[10px] font-mono text-slate-700 dark:text-slate-300 cursor-pointer shrink-0"
-                  >
-                    50%
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBonusTransferInput(formatCryptoAmount(bonusUsdt))}
-                    className="px-2 py-1.5 rounded-lg bg-white hover:bg-slate-100 dark:bg-[#18171A] dark:hover:bg-white/10 border border-slate-300 dark:border-white/[0.1] text-[10px] font-mono text-red-700 dark:text-red-300 cursor-pointer shrink-0"
-                  >
-                    Max
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  disabled={bonusLoading}
-                  onClick={() => void handleTransferBonus()}
-                  className="w-full py-2 px-3 rounded-lg bg-red-600 hover:bg-red-500 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  <span>
-                    {bonusLoading
-                      ? 'Transferring...'
-                      : bonusTransferInput.trim()
-                      ? `Transfer ${bonusTransferInput.trim()} USDT to Main`
-                      : `Transfer All (${formatCryptoAmount(bonusUsdt)} USDT) to Main`}
-                  </span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-1.5 pt-0.5">
-                <button
-                  type="button"
-                  disabled
-                  className="w-full py-2 px-3 rounded-lg bg-slate-100 dark:bg-[#18171A] border border-slate-200 dark:border-amber-500/[0.14] text-slate-500 font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
-                >
-                  <span>
-                    {bonusUsdt > 0.0001
-                      ? `Transfer Locked · ${formatUsd(bonusWagerLeft)} Wager Left`
-                      : 'Transfer to Main Wallet'}
-                  </span>
-                  <ArrowRight className="w-3.5 h-3.5 opacity-50" />
-                </button>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {bonusUsdt > 0.0001
-                    ? 'Select "Bonus" inside any game to finish wagering, then transfer to Main Wallet.'
-                    : 'Admin-issued promotional bonuses credit here separately from your Main Wallet.'}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+            </button>
+          );
+        })}
       </div>
 
+      {/* 3. Expandable Wallet Inside-Detail Panel (Shown when user clicks any wallet) */}
+      {detailExpanded && (
+        <section
+          key={activeDetailWallet}
+          aria-label={`${activeDetailCard.title} Inside Details`}
+          className="animate-wallet-detail-in wallet-themed-surface border rounded-2xl p-5 sm:p-6 shadow-sm space-y-5"
+        >
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200/80 dark:border-white/[0.08]">
+            <div className="flex items-center gap-4 min-w-0">
+              <SmartBalanceIcon
+                walletType={activeDetailWallet}
+                balance={activeDetailCard.balance}
+                progressPct={activeDetailCard.progressPct}
+                size="xl"
+                active
+              />
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1 text-xs font-mono font-bold uppercase ${activeDetailCard.labelText}`}
+                  >
+                    <activeDetailCard.icon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{activeDetailCard.title} · Inside Details</span>
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-[var(--wallet-accent-soft)] border border-[var(--wallet-border)] text-[var(--wallet-accent)]">
+                    Active Theme: {WALLET_THEME_SPECS[activeDetailWallet].tag}
+                  </span>
+                </div>
+                <div className="text-2xl sm:text-3xl font-mono tabular-nums font-extrabold text-slate-900 dark:text-white">
+                  {formatCryptoAmount(activeDetailCard.balance)} USDT{' '}
+                  <span className="text-sm font-normal text-slate-500 dark:text-slate-400">
+                    ({formatUsd(activeDetailCard.balance)} USD)
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {walletCards.map((tabCard) => {
+                const TabIcon = tabCard.icon;
+                const active = activeDetailWallet === tabCard.id;
+                return (
+                  <button
+                    key={tabCard.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveDetailWallet(tabCard.id);
+                      onSelectWallet?.(tabCard.id);
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? `${tabCard.pillClass}`
+                        : 'bg-slate-50 dark:bg-[#111113] border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <TabIcon className="w-3 h-3 shrink-0" />
+                    <span>{tabCard.title.replace(' Wallet', '')}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Wallet-Specific Inside Details */}
+          {activeDetailWallet === 'main' && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-white/[0.08] rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-amber-500 shrink-0" />
+                    <span>Main Vault Policy</span>
+                  </span>
+                  <span className="text-[11px] font-mono font-bold text-amber-600 dark:text-amber-400">
+                    0x WAGER
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Deposited funds carry zero wagering requirement and remain unlocked for instant
+                  withdrawal on ERC20 or BEP20. Winning bets played from Main Wallet credit straight
+                  here.
+                </p>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => jumpToCashier('deposit')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-stone-950 font-bold text-xs cursor-pointer"
+                  >
+                    <ArrowDownToLine className="w-3.5 h-3.5" />
+                    <span>Deposit to Main</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => jumpToCashier('withdraw')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white font-semibold text-xs cursor-pointer"
+                  >
+                    <ArrowUpFromLine className="w-3.5 h-3.5" />
+                    <span>Withdraw Main</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-white/[0.08] rounded-xl p-4 space-y-2.5">
+                <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                  Assigned USDT Receiving Addresses
+                </div>
+                {(['ERC20', 'BEP20'] as UsdtNetwork[]).map((net) => {
+                  const addr = net === 'ERC20' ? erc20Addr : bep20Addr;
+                  const cKey = `detail_${net}`;
+                  return (
+                    <div
+                      key={net}
+                      className="flex items-center justify-between gap-2 bg-white dark:bg-[#18171A] border border-slate-200 dark:border-white/[0.08] rounded-lg px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-mono uppercase text-slate-500 dark:text-slate-400">
+                          USDT · <NetworkLabel network={net} />
+                        </div>
+                        <div className="text-xs font-mono text-slate-800 dark:text-slate-200 truncate">
+                          {addr}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => copyValue(cKey, addr)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-500/15 text-[10.5px] font-mono font-semibold text-amber-700 dark:text-amber-300 cursor-pointer shrink-0"
+                      >
+                        {copiedKey === cKey ? (
+                          <>
+                            <Check className="w-3 h-3" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {activeDetailWallet === 'rain' && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-white/[0.08] rounded-xl p-4 space-y-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-600 dark:text-slate-400 font-medium">
+                    Wager Requirement (≥1.20x Odds)
+                  </span>
+                  <span
+                    className={`font-mono tabular-nums font-bold ${
+                      rainWagerLeft > 0.005
+                        ? 'text-sky-600 dark:text-sky-400'
+                        : 'text-amber-600 dark:text-amber-400'
+                    }`}
+                  >
+                    {rainWagerLeft > 0.005
+                      ? `${formatUsd(rainWagerLeft)} left`
+                      : 'Completed (Unlocked)'}
+                  </span>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    <span>
+                      {formatUsd(rainDone)} / {formatUsd(rainTarget)} wagered
+                    </span>
+                    <span className="font-bold text-sky-600 dark:text-sky-400">
+                      {rainPct.toFixed(0)}%
+                    </span>
+                  </div>
+                  <div className="w-full h-2.5 rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
+                    <div
+                      className={`h-full transition-all duration-300 ${
+                        rainPct >= 100 ? 'bg-amber-400' : 'bg-sky-500'
+                      }`}
+                      style={{ width: `${rainPct}%` }}
+                    />
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Hourly Rainbot &amp; bot chat rains land here without locking your Main Wallet.
+                  Play with Rain Wallet selected in any game to clear wagering, then move unlocked
+                  USDT to Main Wallet.
+                </p>
+              </div>
+
+              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-white/[0.08] rounded-xl p-4 space-y-3 text-xs">
+                <div className="font-semibold text-slate-900 dark:text-white">
+                  Transfer Unlocked Rain Funds to Main Wallet
+                </div>
+                {rainMsg && (
+                  <div
+                    className={`text-[11px] font-mono ${
+                      rainMsg.ok ? 'text-sky-600 dark:text-sky-400' : 'text-red-600 dark:text-red-400'
+                    }`}
+                  >
+                    {rainMsg.text}
+                  </div>
+                )}
+                {canTransferRain ? (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        step="any"
+                        min="0.0001"
+                        max={rainUsdt}
+                        value={rainTransferInput}
+                        onChange={(e) => setRainTransferInput(e.target.value)}
+                        placeholder={`Amount (Max ${formatCryptoAmount(rainUsdt)})`}
+                        className="flex-1 min-w-0 bg-white dark:bg-[#18171A] border border-slate-300 dark:border-white/[0.1] rounded-lg px-2.5 py-2 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setRainTransferInput(formatCryptoAmount(rainUsdt * 0.5))}
+                        className="px-2.5 py-2 rounded-lg bg-white hover:bg-slate-100 dark:bg-[#18171A] dark:hover:bg-white/10 border border-slate-300 dark:border-white/[0.1] text-[10px] font-mono text-slate-700 dark:text-slate-300 cursor-pointer shrink-0"
+                      >
+                        50%
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRainTransferInput(formatCryptoAmount(rainUsdt))}
+                        className="px-2.5 py-2 rounded-lg bg-white hover:bg-slate-100 dark:bg-[#18171A] dark:hover:bg-white/10 border border-slate-300 dark:border-white/[0.1] text-[10px] font-mono text-sky-700 dark:text-sky-300 cursor-pointer shrink-0"
+                      >
+                        Max
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={rainLoading}
+                      onClick={() => void handleTransferRain()}
+                      className="w-full py-2.5 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <span>
+                        {rainLoading
+                          ? 'Transferring...'
+                          : rainTransferInput.trim()
+                            ? `Transfer ${rainTransferInput.trim()} USDT to Main`
+                            : `Transfer All (${formatCryptoAmount(rainUsdt)} USDT) to Main`}
+                      </span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      disabled
+                      className="w-full py-2.5 px-3 rounded-lg bg-slate-100 dark:bg-[#18171A] border border-slate-200 dark:border-white/[0.1] text-slate-500 font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
+                    >
+                      <span>
+                        {rainUsdt > 0.0001
+                          ? `Transfer Locked · ${formatUsd(rainWagerLeft)} Wager Left`
+                          : 'No Rain Balance Available'}
+                      </span>
+                      <ArrowRight className="w-3.5 h-3.5 opacity-50" />
+                    </button>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Rain Wallet is active across games while selected — complete remaining wager on
+                      ≥1.20x payouts to unlock instant transfer.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {activeDetailWallet === 'bonus' && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-white/[0.08] rounded-xl p-4 space-y-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-600 dark:text-slate-400 font-medium">
+                    Wager Requirement (≥1.20x Odds)
+                  </span>
+                  <span
+                    className={`font-mono tabular-nums font-bold ${
+                      bonusWagerLeft > 0.005
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-amber-600 dark:text-amber-400'
+                    }`}
+                  >
+                    {bonusWagerLeft > 0.005
+                      ? `${formatUsd(bonusWagerLeft)} left`
+                      : 'Completed (Unlocked)'}
+                  </span>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    <span>
+                      {formatUsd(bonusDone)} / {formatUsd(bonusTarget)} wagered
+                    </span>
+                    <span className="font-bold text-rose-600 dark:text-rose-400">
+                      {bonusPct.toFixed(0)}%
+                    </span>
+                  </div>
+                  <div className="w-full h-2.5 rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
+                    <div
+                      className={`h-full transition-all duration-300 ${
+                        bonusPct >= 100 ? 'bg-amber-400' : 'bg-rose-500'
+                      }`}
+                      style={{ width: `${bonusPct}%` }}
+                    />
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Admin promo drops and wager-locked cash codes settle here cleanly apart from your
+                  Main Wallet. Clear the playthrough requirement on ≥1.20x bets to transfer out.
+                </p>
+              </div>
+
+              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-white/[0.08] rounded-xl p-4 space-y-3 text-xs">
+                <div className="font-semibold text-slate-900 dark:text-white">
+                  Transfer Unlocked Bonus Funds to Main Wallet
+                </div>
+                {bonusMsg && (
+                  <div
+                    className={`text-[11px] font-mono ${
+                      bonusMsg.ok
+                        ? 'text-sky-600 dark:text-sky-400'
+                        : 'text-red-600 dark:text-red-400'
+                    }`}
+                  >
+                    {bonusMsg.text}
+                  </div>
+                )}
+                {canTransferBonus ? (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        step="any"
+                        min="0.0001"
+                        max={bonusUsdt}
+                        value={bonusTransferInput}
+                        onChange={(e) => setBonusTransferInput(e.target.value)}
+                        placeholder={`Amount (Max ${formatCryptoAmount(bonusUsdt)})`}
+                        className="flex-1 min-w-0 bg-white dark:bg-[#18171A] border border-slate-300 dark:border-white/[0.1] rounded-lg px-2.5 py-2 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-rose-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setBonusTransferInput(formatCryptoAmount(bonusUsdt * 0.5))}
+                        className="px-2.5 py-2 rounded-lg bg-white hover:bg-slate-100 dark:bg-[#18171A] dark:hover:bg-white/10 border border-slate-300 dark:border-white/[0.1] text-[10px] font-mono text-slate-700 dark:text-slate-300 cursor-pointer shrink-0"
+                      >
+                        50%
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBonusTransferInput(formatCryptoAmount(bonusUsdt))}
+                        className="px-2.5 py-2 rounded-lg bg-white hover:bg-slate-100 dark:bg-[#18171A] dark:hover:bg-white/10 border border-slate-300 dark:border-white/[0.1] text-[10px] font-mono text-rose-700 dark:text-rose-300 cursor-pointer shrink-0"
+                      >
+                        Max
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={bonusLoading}
+                      onClick={() => void handleTransferBonus()}
+                      className="w-full py-2.5 px-3 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <span>
+                        {bonusLoading
+                          ? 'Transferring...'
+                          : bonusTransferInput.trim()
+                            ? `Transfer ${bonusTransferInput.trim()} USDT to Main`
+                            : `Transfer All (${formatCryptoAmount(bonusUsdt)} USDT) to Main`}
+                      </span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      disabled
+                      className="w-full py-2.5 px-3 rounded-lg bg-slate-100 dark:bg-[#18171A] border border-slate-200 dark:border-white/[0.1] text-slate-500 font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
+                    >
+                      <span>
+                        {bonusUsdt > 0.0001
+                          ? `Transfer Locked · ${formatUsd(bonusWagerLeft)} Wager Left`
+                          : 'No Bonus Balance Available'}
+                      </span>
+                      <ArrowRight className="w-3.5 h-3.5 opacity-50" />
+                    </button>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Redeem a promo cash code below or wait for admin bonus drops.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Redeem Admin Cash Code */}
-      <div className="bg-white dark:bg-[#18171A] border border-slate-200 dark:border-amber-500/[0.14] rounded-xl p-4 sm:p-5">
+      <div className="wallet-themed-surface border rounded-xl p-4 sm:p-5">
         {siteSettings?.cashCodesEnabled === false ? (
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
             <div className="flex items-center gap-2 font-semibold text-slate-900 dark:text-white">
@@ -794,7 +1245,8 @@ export function WalletView({
                 <span>Redeem Cash Code</span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                Enter an Admin cash code shared in chat or promos. No-wager codes credit your Main Wallet (0x); wager-required codes credit your Bonus Wallet.
+                Enter an Admin cash code shared in chat or promos. No-wager codes credit your Main
+                Wallet (0x); wager-required codes credit your Bonus Wallet.
               </p>
             </div>
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 lg:min-w-[380px]">
@@ -804,7 +1256,7 @@ export function WalletView({
                 value={cashCodeInput}
                 onChange={(e) => setCashCodeInput(e.target.value.toUpperCase())}
                 placeholder="ENTER CASH CODE (E.G. VAL-DROP)"
-                className="flex-1 bg-slate-50 dark:bg-[#111113] border border-slate-300 dark:border-amber-500/[0.14] rounded-lg px-3.5 py-2.5 text-xs font-mono uppercase tracking-wider text-slate-900 dark:text-white focus:outline-none focus:border-yellow-400"
+                className="flex-1 bg-slate-50 dark:bg-[#111113] border border-slate-300 dark:border-white/[0.12] rounded-lg px-3.5 py-2.5 text-xs font-mono uppercase tracking-wider text-slate-900 dark:text-white focus:outline-none focus:border-yellow-400"
               />
               <button
                 type="submit"
@@ -859,9 +1311,9 @@ export function WalletView({
       </div>
 
       {/* Deposit & Withdraw Operations */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <div className="bg-white dark:bg-[#18171A] border border-slate-200 dark:border-amber-500/[0.14] rounded-xl p-5 space-y-5">
-          <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-[#111113] p-1 rounded-lg border border-slate-200 dark:border-amber-500/[0.14]">
+      <div ref={cashierPanelRef} className="grid grid-cols-1 xl:grid-cols-2 gap-6 scroll-mt-20">
+        <div className="wallet-themed-surface border rounded-xl p-5 space-y-5">
+          <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-[#111113] p-1 rounded-lg border border-slate-200 dark:border-white/[0.09]">
             <button
               type="button"
               onClick={() => setWalletTab('deposit')}
@@ -888,9 +1340,9 @@ export function WalletView({
             </button>
           </div>
 
-          {walletTab === 'deposit' && (
-            siteSettings?.depositsEnabled === false || enabledDepositCurrencies.length === 0 ? (
-              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-amber-500/[0.14] rounded-lg p-6 text-center text-xs text-slate-600 dark:text-slate-400">
+          {walletTab === 'deposit' &&
+            (siteSettings?.depositsEnabled === false || enabledDepositCurrencies.length === 0 ? (
+              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-white/[0.09] rounded-lg p-6 text-center text-xs text-slate-600 dark:text-slate-400">
                 Deposits are temporarily paused by Admin. Please check back shortly.
               </div>
             ) : (
@@ -910,7 +1362,7 @@ export function WalletView({
                           className={`py-2.5 px-2.5 rounded-lg border text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                             isSelected
                               ? 'bg-blue-600/15 border-blue-500 text-blue-700 dark:text-blue-300'
-                              : 'bg-slate-50 dark:bg-[#111113] border-slate-200 dark:border-amber-500/[0.14] text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/20'
+                              : 'bg-slate-50 dark:bg-[#111113] border-slate-200 dark:border-white/[0.09] text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/20'
                           }`}
                         >
                           <CurrencyBadge symbol={cur.symbol} size="sm" />
@@ -923,7 +1375,7 @@ export function WalletView({
                   </div>
                 </div>
 
-                <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-amber-500/[0.14] rounded-lg p-3.5">
+                <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-white/[0.09] rounded-lg p-3.5">
                   <div className="flex flex-col sm:flex-row sm:items-center gap-3.5">
                     {depQrUrl && (
                       <div className="shrink-0 self-center sm:self-start bg-white p-1.5 rounded-lg border border-slate-200 dark:border-white/10 shadow-sm">
@@ -937,7 +1389,8 @@ export function WalletView({
                     <div className="flex-1 min-w-0 space-y-2">
                       <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-400">
                         <span>
-                          {activeCurrency.symbol} (<NetworkLabel network={activeCurrency.network} />) Deposit Address
+                          {activeCurrency.symbol} (<NetworkLabel network={activeCurrency.network} />)
+                          Deposit Address
                         </span>
                         <button
                           type="button"
@@ -948,16 +1401,19 @@ export function WalletView({
                           {copiedKey === activeCurrency.id ? 'Copied' : 'Copy'}
                         </button>
                       </div>
-                      <div className="text-xs font-mono text-slate-800 dark:text-slate-200 break-all bg-white dark:bg-[#18171A] border border-slate-200 dark:border-amber-500/[0.14] rounded-md px-2.5 py-2">
+                      <div className="text-xs font-mono text-slate-800 dark:text-slate-200 break-all bg-white dark:bg-[#18171A] border border-slate-200 dark:border-white/[0.09] rounded-md px-2.5 py-2">
                         {activeDepositAddress || 'Generating address...'}
                       </div>
                       <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
                         Scan QR or copy the {activeCurrency.network} address above to send{' '}
-                        <span className="text-slate-900 dark:text-slate-200 font-medium">{activeCurrency.symbol}</span>
+                        <span className="text-slate-900 dark:text-slate-200 font-medium">
+                          {activeCurrency.symbol}
+                        </span>
                         {activeCurrency.usdRate !== 1 && (
                           <span className="font-mono text-yellow-600 dark:text-yellow-400">
                             {' '}
-                            (1 {activeCurrency.symbol} = ${activeCurrency.usdRate.toLocaleString('en-US')} USDT)
+                            (1 {activeCurrency.symbol} = $
+                            {activeCurrency.usdRate.toLocaleString('en-US')} USDT)
                           </span>
                         )}
                         . Credits directly to your Main USDT Wallet.
@@ -990,7 +1446,7 @@ export function WalletView({
                           className={`py-1.5 rounded-lg border text-xs font-mono cursor-pointer ${
                             isPresetMatch
                               ? 'bg-yellow-400/15 border-yellow-400/60 text-yellow-700 dark:text-yellow-300'
-                              : 'bg-slate-50 dark:bg-[#111113] border-slate-200 dark:border-amber-500/[0.14] text-slate-700 dark:text-slate-300'
+                              : 'bg-slate-50 dark:bg-[#111113] border-slate-200 dark:border-white/[0.09] text-slate-700 dark:text-slate-300'
                           }`}
                         >
                           ${usdPreset}
@@ -1005,10 +1461,12 @@ export function WalletView({
                     required
                     value={depAmount}
                     onChange={(e) => setDepAmount(e.target.value)}
-                    className="w-full bg-slate-50 dark:bg-[#111113] border border-slate-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
+                    className="w-full bg-slate-50 dark:bg-[#111113] border border-slate-300 dark:border-white/[0.1] rounded-lg px-3 py-2 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
                   />
                   <div className="mt-1 flex items-center justify-between text-[11px] font-mono text-slate-500">
-                    <span>Min: ${Math.max(0.1, activeCurrency.minDepositUsd || 1).toFixed(2)} USD</span>
+                    <span>
+                      Min: ${Math.max(0.1, activeCurrency.minDepositUsd || 1).toFixed(2)} USD
+                    </span>
                     <span>Settles as USDT in Main Wallet</span>
                   </div>
                 </div>
@@ -1022,12 +1480,21 @@ export function WalletView({
                     value={depTxHash}
                     onChange={(e) => setDepTxHash(e.target.value)}
                     placeholder={`Paste ${activeCurrency.network} TX hash after sending ${activeCurrency.symbol}`}
-                    className="w-full bg-slate-50 dark:bg-[#111113] border border-slate-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
+                    className="w-full bg-slate-50 dark:bg-[#111113] border border-slate-300 dark:border-white/[0.1] rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
                   />
                 </div>
 
-                <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-amber-500/[0.14] rounded-lg px-3 py-2.5 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Deposits automatically scan your public <span className="text-blue-600 dark:text-blue-400 font-semibold">on-chain transactions</span> and auto-approve as soon as the matching amount confirms (or Admin can approve manually). Approved deposits carry <span className="font-mono text-yellow-600 dark:text-yellow-400 font-semibold">no wager requirement</span> to withdraw.
+                <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-white/[0.09] rounded-lg px-3 py-2.5 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Deposits automatically scan your public{' '}
+                  <span className="text-blue-600 dark:text-blue-400 font-semibold">
+                    on-chain transactions
+                  </span>{' '}
+                  and auto-approve as soon as the matching amount confirms (or Admin can approve
+                  manually). Approved deposits carry{' '}
+                  <span className="font-mono text-yellow-600 dark:text-yellow-400 font-semibold">
+                    no wager requirement
+                  </span>{' '}
+                  to withdraw.
                 </div>
 
                 {depMsg && (
@@ -1050,162 +1517,184 @@ export function WalletView({
                   Submit {activeCurrency.symbol} ({activeCurrency.network}) Deposit Request
                 </button>
               </form>
-            )
-          )}
+            ))}
 
-          {walletTab === 'withdraw' && (
-            siteSettings?.withdrawalsEnabled === false ? (
-              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-amber-500/[0.14] rounded-lg p-6 text-center text-xs text-slate-600 dark:text-slate-400">
+          {walletTab === 'withdraw' &&
+            (siteSettings?.withdrawalsEnabled === false ? (
+              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-white/[0.09] rounded-lg p-6 text-center text-xs text-slate-600 dark:text-slate-400">
                 Withdrawals are temporarily paused by Admin. Please check back shortly.
               </div>
             ) : (
-            <form onSubmit={handleWithdraw} className="space-y-4">
-              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-amber-500/[0.14] rounded-lg p-3 space-y-2 text-xs">
-                <div className="flex items-center justify-between text-blue-600 dark:text-blue-400 font-medium">
-                  <span>Admin Approval Required · 5–20 mins</span>
-                  <span>
-                    {siteSettings?.requireKycForWithdrawal
-                      ? user.kyc?.status === 'verified'
-                        ? 'KYC Verified'
-                        : 'KYC Required to Withdraw'
-                      : 'No KYC · No Extra Verification'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2 pt-1.5 border-t border-slate-200 dark:border-amber-500/[0.14] text-[11px]">
-                  <div>
-                    <span className="text-slate-500 dark:text-slate-400 block">Withdrawal Limits</span>
-                    <span className="font-mono text-yellow-600 dark:text-yellow-400 font-semibold">
-                      ${(siteSettings?.minWithdrawalUsd ?? 10).toFixed(2)} – $
-                      {(siteSettings?.maxWithdrawalUsd ?? 50000).toLocaleString('en-US')} USDT
+              <form onSubmit={handleWithdraw} className="space-y-4">
+                <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-white/[0.09] rounded-lg p-3 space-y-2 text-xs">
+                  <div className="flex items-center justify-between text-blue-600 dark:text-blue-400 font-medium">
+                    <span>Admin Approval Required · 5–20 mins</span>
+                    <span>
+                      {siteSettings?.requireKycForWithdrawal
+                        ? user.kyc?.status === 'verified'
+                          ? 'KYC Verified'
+                          : 'KYC Required to Withdraw'
+                        : 'No KYC · No Extra Verification'}
                     </span>
                   </div>
-                  <div className="text-right">
-                    <span className="text-slate-500 dark:text-slate-400 block">Withdrawal Source</span>
-                    <span className="font-mono text-slate-900 dark:text-white font-semibold">Main Wallet USDT</span>
+                  <div className="grid grid-cols-2 gap-2 pt-1.5 border-t border-slate-200 dark:border-white/[0.09] text-[11px]">
+                    <div>
+                      <span className="text-slate-500 dark:text-slate-400 block">
+                        Withdrawal Limits
+                      </span>
+                      <span className="font-mono text-yellow-600 dark:text-yellow-400 font-semibold">
+                        ${(siteSettings?.minWithdrawalUsd ?? 10).toFixed(2)} – $
+                        {(siteSettings?.maxWithdrawalUsd ?? 50000).toLocaleString('en-US')} USDT
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-slate-500 dark:text-slate-400 block">
+                        Withdrawal Source
+                      </span>
+                      <span className="font-mono text-slate-900 dark:text-white font-semibold">
+                        Main Wallet USDT
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11px] text-blue-600 dark:text-blue-400 pt-1">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      Main Wallet USDT carries 0x deposit wager and can be withdrawn anytime.
+                    </span>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 text-[11px] text-blue-600 dark:text-blue-400 pt-1">
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>Main Wallet USDT carries 0x deposit wager and can be withdrawn anytime.</span>
-                </div>
-              </div>
 
-              <div>
-                <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1.5">Withdrawal Chain</label>
-                <div className="grid grid-cols-2 gap-2">
-                  {(['ERC20', 'BEP20'] as UsdtNetwork[]).map((net) => (
+                <div>
+                  <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1.5">
+                    Withdrawal Chain
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['ERC20', 'BEP20'] as UsdtNetwork[]).map((net) => (
+                      <button
+                        key={net}
+                        type="button"
+                        onClick={() => setWdNetwork(net)}
+                        className={`py-2.5 px-3 rounded-lg border text-xs font-medium flex items-center justify-center gap-2 cursor-pointer ${
+                          wdNetwork === net
+                            ? 'bg-red-600/15 border-red-500 text-red-700 dark:text-red-300'
+                            : 'bg-slate-50 dark:bg-[#111113] border-slate-200 dark:border-white/[0.09] text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/20'
+                        }`}
+                      >
+                        <CurrencyBadge currency="USDT" size="sm" />
+                        <span>USDT · {net}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">
+                    Destination {wdNetwork} Address
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={wdAddress}
+                    onChange={(e) => setWdAddress(e.target.value)}
+                    placeholder="0x..."
+                    className="w-full bg-slate-50 dark:bg-[#111113] border border-slate-300 dark:border-white/[0.1] rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-red-500"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400 mb-1">
+                    <span>Amount (Main USDT)</span>
                     <button
-                      key={net}
                       type="button"
-                      onClick={() => setWdNetwork(net)}
-                      className={`py-2.5 px-3 rounded-lg border text-xs font-medium flex items-center justify-center gap-2 cursor-pointer ${
-                        wdNetwork === net
-                          ? 'bg-red-600/15 border-red-500 text-red-700 dark:text-red-300'
-                          : 'bg-slate-50 dark:bg-[#111113] border-slate-200 dark:border-amber-500/[0.14] text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/20'
-                      }`}
+                      onClick={() => setWdAmount(formatCryptoAmount(mainUsdt))}
+                      className="font-mono text-yellow-600 dark:text-yellow-400 hover:underline cursor-pointer"
                     >
-                      <CurrencyBadge currency="USDT" size="sm" />
-                      <span>USDT · {net}</span>
+                      Max: {formatCryptoAmount(mainUsdt)} USDT
                     </button>
-                  ))}
+                  </div>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    required
+                    value={wdAmount}
+                    onChange={(e) => setWdAmount(e.target.value)}
+                    placeholder="0.0000"
+                    className="w-full bg-slate-50 dark:bg-[#111113] border border-slate-300 dark:border-white/[0.1] rounded-lg px-3 py-2 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:border-red-500"
+                  />
                 </div>
-              </div>
 
-              <div>
-                <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">
-                  Destination {wdNetwork} Address
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={wdAddress}
-                  onChange={(e) => setWdAddress(e.target.value)}
-                  placeholder="0x..."
-                  className="w-full bg-slate-50 dark:bg-[#111113] border border-slate-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-red-500"
-                />
-              </div>
-
-              <div>
-                <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400 mb-1">
-                  <span>Amount (Main USDT)</span>
-                  <button
-                    type="button"
-                    onClick={() => setWdAmount(formatCryptoAmount(mainUsdt))}
-                    className="font-mono text-yellow-600 dark:text-yellow-400 hover:underline cursor-pointer"
+                {wdMsg && (
+                  <div
+                    className={`text-xs px-3 py-2 rounded-lg border ${
+                      wdMsg.ok
+                        ? 'bg-blue-500/10 border-blue-500/40 text-blue-700 dark:text-blue-300'
+                        : 'bg-red-500/10 border-red-500/40 text-red-700 dark:text-red-300'
+                    }`}
                   >
-                    Max: {formatCryptoAmount(mainUsdt)} USDT
-                  </button>
-                </div>
-                <input
-                  type="number"
-                  step="any"
-                  min="0"
-                  required
-                  value={wdAmount}
-                  onChange={(e) => setWdAmount(e.target.value)}
-                  placeholder="0.0000"
-                  className="w-full bg-slate-50 dark:bg-[#111113] border border-slate-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:border-red-500"
-                />
-              </div>
+                    {wdMsg.text}
+                  </div>
+                )}
 
-              {wdMsg && (
-                <div
-                  className={`text-xs px-3 py-2 rounded-lg border ${
-                    wdMsg.ok
-                      ? 'bg-blue-500/10 border-blue-500/40 text-blue-700 dark:text-blue-300'
-                      : 'bg-red-500/10 border-red-500/40 text-red-700 dark:text-red-300'
-                  }`}
+                <button
+                  type="submit"
+                  disabled={wdLoading}
+                  className="w-full py-2.5 px-4 rounded-lg bg-red-600 hover:bg-red-500 text-white font-bold text-sm cursor-pointer disabled:opacity-40"
                 >
-                  {wdMsg.text}
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={wdLoading}
-                className="w-full py-2.5 px-4 rounded-lg bg-red-600 hover:bg-red-500 text-white font-bold text-sm cursor-pointer disabled:opacity-40"
-              >
-                Submit USDT ({wdNetwork}) Withdrawal
-              </button>
-            </form>
-            )
-          )}
+                  Submit USDT ({wdNetwork}) Withdrawal
+                </button>
+              </form>
+            ))}
         </div>
 
         {/* Wallet Rules & Pending Admin Approval Requests */}
         <div className="space-y-4">
-          <div className="bg-white dark:bg-[#18171A] border border-slate-200 dark:border-amber-500/[0.14] rounded-xl p-5 space-y-3">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">3 Separate Wallets &amp; Rules</h2>
+          <div className="wallet-themed-surface border rounded-xl p-5 space-y-3">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+              3 Separate Wallets &amp; Color Themes
+            </h2>
             <div className="space-y-2.5 text-xs text-slate-700 dark:text-slate-300">
-              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-amber-500/[0.14] rounded-lg p-3">
-                <div className="font-semibold text-yellow-600 dark:text-yellow-400">1. Main Wallet (0x Deposit Wager)</div>
+              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-white/[0.09] rounded-lg p-3">
+                <div className="font-semibold text-amber-600 dark:text-amber-400">
+                  1. Main Wallet (Gold Vault Theme · 0x Deposit Wager)
+                </div>
                 <p className="text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
                   Supported on <span className="font-mono text-slate-800 dark:text-slate-200">ERC20</span> and{' '}
-                  <span className="font-mono text-slate-800 dark:text-slate-200">BEP20</span>. Zero wager requirement on deposited funds — withdraw to your address anytime.
+                  <span className="font-mono text-slate-800 dark:text-slate-200">BEP20</span>. Zero
+                  wager requirement on deposited funds — withdraw to your address anytime.
                 </p>
               </div>
-              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-amber-500/[0.14] rounded-lg p-3">
-                <div className="font-semibold text-blue-700 dark:text-blue-400">2. Rain Wallet (Transferable After 3x Wager)</div>
+              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-white/[0.09] rounded-lg p-3">
+                <div className="font-semibold text-sky-700 dark:text-sky-400">
+                  2. Rain Wallet (Azure Pool Theme · Transferable After 3x Wager)
+                </div>
                 <p className="text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
-                  Hourly Rainbot &amp; bot chat rains credit to your separate Rain Wallet. Once its 3x wager clears on ≥ 1.20x bets, transfer straight to Main Wallet.
+                  Hourly Rainbot &amp; bot chat rains credit to your separate Rain Wallet. Once its
+                  3x wager clears on ≥ 1.20x bets, transfer straight to Main Wallet.
                 </p>
               </div>
-              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-amber-500/[0.14] rounded-lg p-3">
-                <div className="font-semibold text-red-700 dark:text-red-400">3. Bonus Wallet (Transferable After Required Wager)</div>
+              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-white/[0.09] rounded-lg p-3">
+                <div className="font-semibold text-rose-700 dark:text-rose-400">
+                  3. Bonus Wallet (Ruby Boost Theme · Transferable After Required Wager)
+                </div>
                 <p className="text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
-                  Promotional bonus funds stay separate from your Main Wallet. Select Bonus in any game; once its required wager (≥ 1.20x) clears, transfer to Main Wallet.
+                  Promotional bonus funds stay separate from your Main Wallet. Select Bonus in any
+                  game; once its required wager (≥ 1.20x) clears, transfer to Main Wallet.
                 </p>
               </div>
             </div>
           </div>
 
           {transactions.some((t) => t.status === 'pending') && (
-            <div className="bg-white dark:bg-[#18171A] border border-yellow-500/40 rounded-xl overflow-hidden">
+            <div className="wallet-themed-surface border border-yellow-500/40 rounded-xl overflow-hidden">
               <div className="px-5 py-3 border-b border-yellow-500/20 bg-yellow-400/10 dark:bg-yellow-400/5 flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-yellow-700 dark:text-yellow-300">
-                  Pending Admin Approval ({transactions.filter((t) => t.status === 'pending').length})
+                  Pending Admin Approval (
+                  {transactions.filter((t) => t.status === 'pending').length})
                 </h3>
-                <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">Live updates</span>
+                <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                  Live updates
+                </span>
               </div>
               <div className="divide-y divide-slate-200 dark:divide-white/[0.06]">
                 {transactions
@@ -1277,17 +1766,20 @@ export function WalletView({
       </div>
 
       {/* Improved Wallet Transaction Ledger */}
-      <div className="bg-white dark:bg-[#18171A] border border-slate-200 dark:border-amber-500/[0.14] rounded-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-amber-500/[0.14] space-y-3">
+      <div className="wallet-themed-surface border rounded-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-white/[0.09] space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">USDT Transaction Ledger</h3>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                USDT Transaction Ledger
+              </h3>
               <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                Complete audit history of deposits, withdrawals, hourly rain claims, tips, and game settlements.
+                Complete audit history of deposits, withdrawals, hourly rain claims, tips, and game
+                settlements.
               </p>
             </div>
             <div className="grid grid-cols-3 gap-2 text-xs font-mono">
-              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-amber-500/[0.14] rounded-lg px-3 py-1.5">
+              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-white/[0.09] rounded-lg px-3 py-1.5">
                 <div className="text-[10px] text-slate-500 dark:text-slate-400">Deposited</div>
                 <div className="text-blue-600 dark:text-blue-400 font-semibold">
                   {formatUsd(
@@ -1297,17 +1789,19 @@ export function WalletView({
                   )}
                 </div>
               </div>
-              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-amber-500/[0.14] rounded-lg px-3 py-1.5">
+              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-white/[0.09] rounded-lg px-3 py-1.5">
                 <div className="text-[10px] text-slate-500 dark:text-slate-400">Withdrawn</div>
                 <div className="text-slate-900 dark:text-slate-100 font-semibold">
                   {formatUsd(
                     transactions
-                      .filter((t) => t.type === 'withdrawal' && (t.status || 'approved') === 'approved')
+                      .filter(
+                        (t) => t.type === 'withdrawal' && (t.status || 'approved') === 'approved'
+                      )
                       .reduce((s, t) => s + Math.abs(t.usdValue || t.amount), 0)
                   )}
                 </div>
               </div>
-              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-amber-500/[0.14] rounded-lg px-3 py-1.5">
+              <div className="bg-slate-50 dark:bg-[#111113] border border-slate-200 dark:border-white/[0.09] rounded-lg px-3 py-1.5">
                 <div className="text-[10px] text-slate-500 dark:text-slate-400">Pending</div>
                 <div className="text-yellow-600 dark:text-yellow-400 font-semibold">
                   {transactions.filter((t) => t.status === 'pending').length}
@@ -1317,7 +1811,7 @@ export function WalletView({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-[#111113] p-1 rounded-lg border border-slate-200 dark:border-amber-500/[0.14] text-[11px]">
+            <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-[#111113] p-1 rounded-lg border border-slate-200 dark:border-white/[0.09] text-[11px]">
               {(
                 [
                   { id: 'all', label: 'All' },
@@ -1346,7 +1840,7 @@ export function WalletView({
               <select
                 value={txStatusFilter}
                 onChange={(e) => setTxStatusFilter(e.target.value as typeof txStatusFilter)}
-                className="bg-slate-50 dark:bg-[#111113] border border-slate-300 dark:border-amber-500/[0.14] rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500"
+                className="bg-slate-50 dark:bg-[#111113] border border-slate-300 dark:border-white/[0.1] rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500"
               >
                 <option value="all">All Statuses</option>
                 <option value="pending">Pending</option>
@@ -1361,7 +1855,7 @@ export function WalletView({
                   value={txSearch}
                   onChange={(e) => setTxSearch(e.target.value)}
                   placeholder="Search TX, address, details..."
-                  className="w-full bg-slate-50 dark:bg-[#111113] border border-slate-300 dark:border-amber-500/[0.14] rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
+                  className="w-full bg-slate-50 dark:bg-[#111113] border border-slate-300 dark:border-white/[0.1] rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
                 />
               </div>
             </div>
@@ -1385,7 +1879,8 @@ export function WalletView({
               return false;
             }
             if (q) {
-              const hay = `${tx.id} ${tx.type} ${tx.details} ${tx.address || ''} ${tx.txHash || ''} ${tx.adminNote || ''} ${tx.network || ''}`.toLowerCase();
+              const hay =
+                `${tx.id} ${tx.type} ${tx.details} ${tx.address || ''} ${tx.txHash || ''} ${tx.adminNote || ''} ${tx.network || ''}`.toLowerCase();
               if (!hay.includes(q)) return false;
             }
             return true;
@@ -1408,7 +1903,7 @@ export function WalletView({
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-200 dark:border-amber-500/[0.14] text-[11px] text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-[#111113]">
+                    <tr className="border-b border-slate-200 dark:border-white/[0.09] text-[11px] text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-[#111113]">
                       <th className="py-2.5 px-4">Type</th>
                       <th className="py-2.5 px-4">Chain / Wallet</th>
                       <th className="py-2.5 px-4 text-right">Amount</th>
@@ -1421,10 +1916,15 @@ export function WalletView({
                     {visibleTx.map((tx) => {
                       const status = tx.status || 'approved';
                       return (
-                        <tr key={tx.id} className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors">
+                        <tr
+                          key={tx.id}
+                          className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors"
+                        >
                           <td className="py-2.5 px-4 capitalize text-slate-800 dark:text-slate-200 font-medium whitespace-nowrap">
                             {tx.type === 'tip' ? (
-                              <span className="text-yellow-600 dark:text-yellow-400 font-semibold">Admin Tip</span>
+                              <span className="text-yellow-600 dark:text-yellow-400 font-semibold">
+                                Admin Tip
+                              </span>
                             ) : (
                               tx.type.replace('_', ' ')
                             )}
@@ -1442,20 +1942,26 @@ export function WalletView({
                               {tx.walletType === 'rain' && (
                                 <>
                                   <span className="text-slate-400 dark:text-slate-600">·</span>
-                                  <span className="text-blue-600 dark:text-blue-400 uppercase">Rain</span>
+                                  <span className="text-sky-600 dark:text-sky-400 uppercase">
+                                    Rain
+                                  </span>
                                 </>
                               )}
                               {tx.walletType === 'bonus' && (
                                 <>
                                   <span className="text-slate-400 dark:text-slate-600">·</span>
-                                  <span className="text-red-600 dark:text-red-400 uppercase">Bonus</span>
+                                  <span className="text-rose-600 dark:text-rose-400 uppercase">
+                                    Bonus
+                                  </span>
                                 </>
                               )}
                             </span>
                           </td>
                           <td
                             className={`py-2.5 px-4 text-right font-mono tabular-nums font-medium whitespace-nowrap ${
-                              tx.amount >= 0 ? 'text-yellow-600 dark:text-yellow-400' : 'text-red-600 dark:text-red-400'
+                              tx.amount >= 0
+                                ? 'text-yellow-600 dark:text-yellow-400'
+                                : 'text-red-600 dark:text-red-400'
                             }`}
                           >
                             {tx.amount >= 0 ? '+' : ''}
@@ -1467,8 +1973,8 @@ export function WalletView({
                                 status === 'pending'
                                   ? 'text-yellow-600 dark:text-yellow-400 font-semibold'
                                   : status === 'rejected'
-                                  ? 'text-red-600 dark:text-red-400 font-semibold'
-                                  : 'text-blue-600 dark:text-blue-400 font-semibold'
+                                    ? 'text-red-600 dark:text-red-400 font-semibold'
+                                    : 'text-blue-600 dark:text-blue-400 font-semibold'
                               }
                             >
                               {status}
@@ -1511,9 +2017,7 @@ export function WalletView({
                                   className="inline-flex items-center gap-1 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
                                   title={tx.txHash}
                                 >
-                                  <span>
-                                    TX: {tx.txHash.slice(0, 10)}...
-                                  </span>
+                                  <span>TX: {tx.txHash.slice(0, 10)}...</span>
                                   {copiedTxField === `${tx.id}:hash` ? (
                                     <Check className="w-2.5 h-2.5 text-yellow-600 dark:text-yellow-400" />
                                   ) : (
@@ -1534,7 +2038,7 @@ export function WalletView({
                 </table>
               </div>
               {filteredTx.length > 30 && (
-                <div className="px-5 py-2.5 border-t border-slate-200 dark:border-amber-500/[0.14] flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
+                <div className="px-5 py-2.5 border-t border-slate-200 dark:border-white/[0.09] flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
                   <span className="font-mono">
                     Showing {visibleTx.length} of {filteredTx.length} entries
                   </span>

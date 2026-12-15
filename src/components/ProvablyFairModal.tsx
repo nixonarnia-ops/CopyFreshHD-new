@@ -265,6 +265,7 @@ export function ProvablyFairModal({
                   <option value="blackjack">Blackjack</option>
                   <option value="baccarat">Baccarat</option>
                   <option value="sands_of_amun">Sands of Amun</option>
+                  <option value="ludo">PvP Ludo</option>
                 </select>
               </div>
               <div>

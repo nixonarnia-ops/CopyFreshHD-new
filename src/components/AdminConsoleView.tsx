@@ -136,6 +136,7 @@ const ADMIN_GAME_EDGE_CONFIG: {
   { id: 'slide', label: 'Slide', defaultEdge: 1, note: 'Controls landed reel multiplier curve.' },
   { id: 'color_game', label: 'Color Game', defaultEdge: 1, note: 'Scales Red (45%), Green (45%) & Violet (10%) payouts.' },
   { id: 'sands_of_amun', label: 'Sands of Amun', defaultEdge: 1, note: 'Scales 3×3 payline, scatter, Canopic bonus & Wheel of Ra payouts.' },
+  { id: 'ludo', label: 'PvP Ludo', defaultEdge: 2, note: 'Skill Arena pot fee (%) applied to multiplayer & bot Ludo match payouts.' },
 ];
 
 function buildDefaultEdgeDraft(): Record<GameType, string> {
@@ -151,6 +152,7 @@ function buildDefaultEdgeDraft(): Record<GameType, string> {
     slide: '1',
     color_game: '1',
     sands_of_amun: '1',
+    ludo: '2',
   };
 }
 

@@ -94,6 +94,18 @@ import {
   startTower,
 } from './gamesEngine.ts';
 import {
+  createLudoMatch,
+  executeLudoMoveForActor,
+  executeLudoRollForActor,
+  forfeitLudoMatch,
+  getActiveLudoMatchForUser,
+  getLudoMatchById,
+  joinLudoMatch,
+  leaveLudoMatch,
+  listLudoLobbySummaries,
+  sanitizeLudoMatchForClient,
+} from './ludoEngine.ts';
+import {
   applyWagerProgression,
   broadcastBet,
   broadcastChatCleared,
@@ -114,6 +126,7 @@ import {
   getOnlineUserCount,
   getWagerRaceSummaries,
   joinCoinDropForUser,
+  joinRainAsRandomBotForAdmin,
   joinRainForBot,
   joinRainForUser,
   joinWagerRainForUser,
@@ -524,6 +537,11 @@ export function createApiRouter() {
     } catch {
       // Ignore transient bootstrap auth lookup errors
     }
+    let activeLudoMatch = null;
+    if (currentUser?.id) {
+      const m = getActiveLudoMatchForUser(currentUser.id);
+      if (m) activeLudoMatch = sanitizeLudoMatchForClient(m);
+    }
     res.json({
       user: currentUser,
       rainConfig: store.rainConfig,
@@ -539,6 +557,8 @@ export function createApiRouter() {
       coinDrops: (store.coinDrops || []).slice(0, 15),
       triviaDrops: (store.triviaDrops || []).slice(0, 15).map(sanitizeTriviaForClient),
       wagerRaces: getWagerRaceSummaries(),
+      ludoLobbies: listLudoLobbySummaries(),
+      activeLudoMatch,
       chatMessages: store.chatMessages.slice(-80),
       pinnedChatMessage: getPinnedChatMessage(),
       recentBets: store.bets.slice(0, 40),
@@ -1207,7 +1227,8 @@ export function createApiRouter() {
       user.activeMines?.walletType === 'rain' ||
       user.activeTower?.walletType === 'rain' ||
       user.activeBlackjack?.walletType === 'rain' ||
-      hasActiveSandsOfAmunBonus(user.id, 'rain')
+      hasActiveSandsOfAmunBonus(user.id, 'rain') ||
+      getActiveLudoMatchForUser(user.id)?.walletType === 'rain'
     ) {
       res.status(400).json({ error: 'Finish your active Rain Wallet game round first.' });
       return;
@@ -1280,7 +1301,8 @@ export function createApiRouter() {
       user.activeMines?.walletType === 'bonus' ||
       user.activeTower?.walletType === 'bonus' ||
       user.activeBlackjack?.walletType === 'bonus' ||
-      hasActiveSandsOfAmunBonus(user.id, 'bonus')
+      hasActiveSandsOfAmunBonus(user.id, 'bonus') ||
+      getActiveLudoMatchForUser(user.id)?.walletType === 'bonus'
     ) {
       res.status(400).json({ error: 'Finish your active Bonus Wallet game round first.' });
       return;
@@ -2245,6 +2267,173 @@ export function createApiRouter() {
   });
 
   // =======================
+  // PVP LUDO (SKILL GAME ZONE)
+  // =======================
+  router.get('/ludo/lobbies', async (req: AuthedRequest, res: Response) => {
+    const token = extractSessionToken(req);
+    let activeMatch = null;
+    try {
+      const resolved = await resolveUserFromToken(token);
+      if (resolved) {
+        const m = getActiveLudoMatchForUser(resolved.user.id);
+        if (m) activeMatch = sanitizeLudoMatchForClient(m);
+      }
+    } catch {
+      // Ignore optional auth resolution error on lobby listing
+    }
+    res.json({
+      lobbies: listLudoLobbySummaries(),
+      activeMatch,
+    });
+  });
+
+  router.get('/ludo/matches/:id', (req: AuthedRequest, res: Response) => {
+    const match = getLudoMatchById(req.params.id);
+    if (!match) {
+      res.status(404).json({ error: 'Ludo match not found.' });
+      return;
+    }
+    res.json({ match: sanitizeLudoMatchForClient(match) });
+  });
+
+  router.post('/ludo/create', requireAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const user = req.authUser!;
+      const body = (req.body || {}) as {
+        mode?: 'pvp' | 'bots';
+        playerCount?: number;
+        stakeUsdt?: number;
+        walletType?: string;
+      };
+      const mode = body.mode === 'pvp' ? 'pvp' : 'bots';
+      const playerCountRaw = Number(body.playerCount);
+      const playerCount = (playerCountRaw === 2 || playerCountRaw === 3 || playerCountRaw === 4
+        ? playerCountRaw
+        : 4) as 2 | 3 | 4;
+      const stakeUsdt = Number(body.stakeUsdt);
+      const walletType = normalizeWalletType(body.walletType);
+      const match = await createLudoMatch(user, {
+        mode,
+        playerCount,
+        stakeUsdt,
+        walletType,
+      });
+      res.json({
+        match: sanitizeLudoMatchForClient(match),
+        lobbies: listLudoLobbySummaries(),
+        user: sanitizeUserForClient(user),
+      });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to create Ludo match.',
+      });
+    }
+  });
+
+  router.post('/ludo/join', requireAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const user = req.authUser!;
+      const { matchId } = (req.body || {}) as { matchId?: string };
+      if (!matchId) {
+        res.status(400).json({ error: 'Match ID is required.' });
+        return;
+      }
+      const match = await joinLudoMatch(user, matchId);
+      res.json({
+        match: sanitizeLudoMatchForClient(match),
+        lobbies: listLudoLobbySummaries(),
+        user: sanitizeUserForClient(user),
+      });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to join Ludo match.',
+      });
+    }
+  });
+
+  router.post('/ludo/leave', requireAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const user = req.authUser!;
+      const { matchId } = (req.body || {}) as { matchId?: string };
+      if (!matchId) {
+        res.status(400).json({ error: 'Match ID is required.' });
+        return;
+      }
+      const match = await leaveLudoMatch(user, matchId);
+      res.json({
+        match: sanitizeLudoMatchForClient(match),
+        lobbies: listLudoLobbySummaries(),
+        user: sanitizeUserForClient(user),
+      });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to leave Ludo room.',
+      });
+    }
+  });
+
+  router.post('/ludo/roll', requireAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const user = req.authUser!;
+      const { matchId } = (req.body || {}) as { matchId?: string };
+      if (!matchId) {
+        res.status(400).json({ error: 'Match ID is required.' });
+        return;
+      }
+      const match = await executeLudoRollForActor(user.id, matchId);
+      res.json({
+        match: sanitizeLudoMatchForClient(match),
+        user: sanitizeUserForClient(user),
+      });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to roll dice.',
+      });
+    }
+  });
+
+  router.post('/ludo/move', requireAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const user = req.authUser!;
+      const { matchId, tokenId } = (req.body || {}) as { matchId?: string; tokenId?: number };
+      if (!matchId || tokenId === undefined) {
+        res.status(400).json({ error: 'Match ID and pawn selection are required.' });
+        return;
+      }
+      const match = await executeLudoMoveForActor(user.id, matchId, Number(tokenId));
+      res.json({
+        match: sanitizeLudoMatchForClient(match),
+        user: sanitizeUserForClient(user),
+      });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to move pawn.',
+      });
+    }
+  });
+
+  router.post('/ludo/forfeit', requireAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const user = req.authUser!;
+      const { matchId } = (req.body || {}) as { matchId?: string };
+      if (!matchId) {
+        res.status(400).json({ error: 'Match ID is required.' });
+        return;
+      }
+      const match = await forfeitLudoMatch(user, matchId);
+      res.json({
+        match: sanitizeLudoMatchForClient(match),
+        lobbies: listLudoLobbySummaries(),
+        user: sanitizeUserForClient(user),
+      });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to forfeit match.',
+      });
+    }
+  });
+
+  // =======================
   // RAIN & CHATROOM
   // =======================
   router.post('/rain/join', requireAuth, (req: AuthedRequest, res: Response) => {
@@ -2254,6 +2443,26 @@ export function createApiRouter() {
         (req.body as { rainType?: string } | undefined)?.rainType === 'wager'
           ? 'wager'
           : 'balance';
+
+      if (user.isAdmin) {
+        const botResult = joinRainAsRandomBotForAdmin(rainType);
+        res.json({
+          rainType,
+          joinedAsBot: true,
+          bot: botResult.bot,
+          participantsCount: botResult.participantsCount,
+          joined: {
+            participant: botResult.participant,
+            estimatedUsd: botResult.estimatedUsd,
+            estimatedCrypto: botResult.estimatedCrypto,
+            currency: botResult.currency,
+          },
+          user: sanitizeUserForClient(user),
+          currentRainRound: store.currentRainRound,
+          currentWagerRainRound: store.currentWagerRainRound,
+        });
+        return;
+      }
 
       if (rainType === 'wager') {
         const joined = joinWagerRainForUser(user);
@@ -2281,6 +2490,24 @@ export function createApiRouter() {
   router.post('/rain/wager/join', requireAuth, (req: AuthedRequest, res: Response) => {
     try {
       const user = req.authUser!;
+      if (user.isAdmin) {
+        const botResult = joinRainAsRandomBotForAdmin('wager');
+        res.json({
+          rainType: 'wager',
+          joinedAsBot: true,
+          bot: botResult.bot,
+          participantsCount: botResult.participantsCount,
+          joined: {
+            participant: botResult.participant,
+            estimatedUsd: botResult.estimatedUsd,
+            estimatedCrypto: botResult.estimatedCrypto,
+            currency: botResult.currency,
+          },
+          user: sanitizeUserForClient(user),
+          currentWagerRainRound: store.currentWagerRainRound,
+        });
+        return;
+      }
       const joined = joinWagerRainForUser(user);
       res.json({
         rainType: 'wager',

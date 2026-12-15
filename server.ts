@@ -16,6 +16,7 @@ import {
   updateWsClientUser,
 } from './server/rainEngine.ts';
 import { startOnchainDepositWatcher } from './server/onchainVerifier.ts';
+import { listLudoLobbySummaries } from './server/ludoEngine.ts';
 import {
   deleteExpiredSessionsDb,
   getSessionByTokenDb,
@@ -141,6 +142,7 @@ async function bootstrap() {
               coinDrops: (store.coinDrops || []).slice(0, 15),
               triviaDrops: (store.triviaDrops || []).slice(0, 15).map(sanitizeTriviaForClient),
               wagerRaces: getWagerRaceSummaries(),
+              ludoLobbies: listLudoLobbySummaries(),
               chatMessages: store.chatMessages.slice(-80),
               pinnedChatMessage: getPinnedChatMessage(),
               serverBootId: SERVER_BOOT_ID,

@@ -22,6 +22,7 @@ import {
   Spade,
   Sparkles,
   Sun,
+  Swords,
   TrendingUp,
   User,
   Wallet,
@@ -271,10 +272,10 @@ export function AppSidebar({
         <div
           className={`flex items-center ${
             isMini ? 'justify-center px-2' : 'justify-between px-3.5'
-          } py-3 border-b border-stone-200/80 dark:border-amber-500/[0.12]`}
+          } py-3 border-b border-[var(--wallet-border)] transition-colors duration-250`}
         >
           {!isMini && (
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 animate-sidebar-enter">
               <span className="w-7 h-7 rounded-lg bg-[#19191B] border border-amber-400/45 overflow-hidden flex items-center justify-center shadow-sm shrink-0">
                 <img
                   src="/assets/aistudio/1797083378671_bf045f2e.jpg"
@@ -418,6 +419,53 @@ export function AppSidebar({
             })}
           </div>
 
+          {/* Skill Game Zone */}
+          <div className="space-y-1 pt-1 border-t border-stone-200/80 dark:border-amber-500/[0.12]">
+            {!isMini && (
+              <div className="px-2 pb-1 flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <span>Skill Game Zone</span>
+                <span className="text-emerald-600 dark:text-emerald-400 font-bold">PVP</span>
+              </div>
+            )}
+            <button
+              type="button"
+              title={
+                isMini
+                  ? `PvP Ludo (${siteSettings?.disabledGames?.includes('ludo') ? 'Paused' : '2P–4P'})`
+                  : undefined
+              }
+              onClick={() => {
+                onSelectGame('ludo');
+                if (isMobileDrawer) onCloseMobile();
+              }}
+              className={`w-full flex items-center ${
+                isMini ? 'justify-center px-2' : 'justify-between px-2.5'
+              } py-2 rounded-xl border text-xs font-semibold transition-all duration-150 whitespace-nowrap cursor-pointer ${
+                activeGame === 'ludo' && section === 'games'
+                  ? 'bg-gradient-to-r from-cyan-500/20 to-emerald-500/10 border-cyan-500/50 text-cyan-800 dark:text-cyan-300 shadow-xs'
+                  : 'border-transparent text-slate-700 dark:text-slate-300 hover:bg-slate-100/90 dark:hover:bg-[#221F25] hover:text-slate-950 dark:hover:text-white hover:translate-x-0.5'
+              } ${siteSettings?.disabledGames?.includes('ludo') ? 'opacity-55' : ''}`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <span className="w-6 h-6 rounded-lg flex items-center justify-center shrink-0 bg-gradient-to-br from-cyan-500 to-emerald-500 text-white shadow-xs">
+                  <Swords className="w-3.5 h-3.5" />
+                </span>
+                {!isMini && <span className="truncate">PvP Ludo</span>}
+              </span>
+              {!isMini && (
+                <span
+                  className={`text-[10px] font-mono shrink-0 ${
+                    siteSettings?.disabledGames?.includes('ludo')
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : 'text-cyan-600 dark:text-cyan-400'
+                  }`}
+                >
+                  {siteSettings?.disabledGames?.includes('ludo') ? 'Paused' : '2P–4P'}
+                </span>
+              )}
+            </button>
+          </div>
+
           {/* Quick Actions */}
           <div className="space-y-1 pt-1 border-t border-stone-200/80 dark:border-amber-500/[0.12]">
             {!isMini && (
@@ -481,14 +529,14 @@ export function AppSidebar({
         </div>
 
         {/* Bottom Theme Switcher & Account Summary */}
-        <div className="p-3 border-t border-stone-200/80 dark:border-amber-500/[0.12] bg-gradient-to-br from-stone-50 via-white to-amber-50/40 dark:from-[#141316] dark:via-[#18171A] dark:to-[#1F1A17] space-y-2.5">
+        <div className="p-3 border-t border-[var(--wallet-border)] bg-[var(--valence-inset)]/60 space-y-2.5 transition-colors duration-250">
           {onToggleTheme && (
             isMini ? (
               <button
                 type="button"
                 onClick={onToggleTheme}
                 title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-                className="w-full py-2 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-[#221F25] dark:hover:bg-[#2B2730] border border-stone-200 dark:border-amber-500/[0.16] flex items-center justify-center text-stone-700 dark:text-amber-300 cursor-pointer transition-colors"
+                className="w-full py-2 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-[#221F25] dark:hover:bg-[#2B2730] border border-[var(--wallet-border)] flex items-center justify-center text-stone-700 dark:text-amber-300 cursor-pointer transition-colors"
               >
                 {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-orange-600" />}
               </button>
@@ -496,7 +544,7 @@ export function AppSidebar({
               <button
                 type="button"
                 onClick={onToggleTheme}
-                className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-stone-100/90 hover:bg-stone-200/80 dark:bg-[#221F25] dark:hover:bg-[#2B2730] border border-stone-200 dark:border-amber-500/[0.15] text-xs font-semibold text-stone-800 dark:text-stone-200 cursor-pointer transition-colors"
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/80 hover:bg-white dark:bg-[#221F25] dark:hover:bg-[#2B2730] border border-[var(--wallet-border)] text-xs font-semibold text-stone-800 dark:text-stone-200 cursor-pointer transition-colors"
               >
                 <span className="flex items-center gap-2">
                   {theme === 'dark' ? (
@@ -506,7 +554,7 @@ export function AppSidebar({
                   )}
                   <span>{theme === 'dark' ? 'Obsidian Ember' : 'Warm Parchment'}</span>
                 </span>
-                <span className="text-[10px] font-mono text-amber-600 dark:text-amber-400">
+                <span className="text-[10px] font-mono text-[var(--wallet-accent)]">
                   Switch
                 </span>
               </button>
@@ -515,10 +563,10 @@ export function AppSidebar({
 
           {!isMini && (
             user ? (
-              <div className="space-y-1.5 text-xs">
+              <div className="space-y-1.5 text-xs animate-sidebar-enter">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] text-stone-500 dark:text-stone-400">Main Wallet</span>
-                  <span className="font-mono tabular-nums font-bold text-amber-600 dark:text-amber-400">
+                  <span className="font-mono tabular-nums font-bold text-[var(--wallet-accent)]">
                     {formatUsd(user.totalBalanceUsd)}
                   </span>
                 </div>
@@ -551,7 +599,7 @@ export function AppSidebar({
     <>
       {/* Desktop Docked Collapsible Rail */}
       <aside
-        className={`hidden md:flex flex-col shrink-0 sticky top-[59px] h-[calc(100dvh-59px)] bg-white/95 dark:bg-[#151417]/95 backdrop-blur border-r border-stone-200 dark:border-amber-500/[0.14] transition-[width] duration-200 z-30 ${
+        className={`hidden md:flex flex-col shrink-0 sticky top-[59px] h-[calc(100dvh-59px)] bg-[var(--valence-surface)]/95 backdrop-blur border-r border-[var(--wallet-border)] transition-[width,background-color,border-color] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] animate-sidebar-enter z-30 ${
           collapsed ? 'w-[64px]' : 'w-[216px] xl:w-[232px]'
         }`}
       >
@@ -562,10 +610,10 @@ export function AppSidebar({
       {mobileOpen && (
         <div className="md:hidden fixed inset-0 z-50 flex">
           <div
-            className="fixed inset-0 bg-stone-950/65 backdrop-blur-xs"
+            className="fixed inset-0 bg-stone-950/65 backdrop-blur-xs animate-backdrop-fade"
             onClick={onCloseMobile}
           />
-          <aside className="relative w-[272px] max-w-[85vw] h-full bg-white dark:bg-[#151417] border-r border-stone-200 dark:border-amber-500/[0.14] shadow-2xl z-10">
+          <aside className="relative w-[272px] max-w-[85vw] h-full bg-[var(--valence-surface)] border-r border-[var(--wallet-border)] shadow-2xl z-10 animate-drawer-in-left">
             {renderContent(true)}
           </aside>
         </div>

@@ -43,6 +43,7 @@ const DEFAULT_GAME_HOUSE_EDGES: Record<GameType, number> = {
   slide: 1,
   color_game: 1,
   sands_of_amun: 1,
+  ludo: 2,
 };
 
 interface GamesHubProps {
