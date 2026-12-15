@@ -1033,6 +1033,28 @@ html:not(.dark) [class~="bg-white/95"] {
   }
 }
 
+@keyframes drawer-out-left {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+
+@keyframes drawer-out-right {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
 @keyframes chat-open-right {
   0% {
     opacity: 0;
@@ -1041,6 +1063,17 @@ html:not(.dark) [class~="bg-white/95"] {
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes chat-close-right {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0) scale(0.985);
   }
 }
 
@@ -1053,6 +1086,15 @@ html:not(.dark) [class~="bg-white/95"] {
   }
 }
 
+@keyframes backdrop-fade-out {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 @keyframes wallet-detail-in {
   0% {
     opacity: 0;
@@ -1061,6 +1103,17 @@ html:not(.dark) [class~="bg-white/95"] {
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes wallet-detail-out {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.985);
   }
 }
 
@@ -1084,16 +1137,36 @@ html:not(.dark) [class~="bg-white/95"] {
   animation: drawer-in-right 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.animate-drawer-out-left {
+  animation: drawer-out-left 240ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.animate-drawer-out-right {
+  animation: drawer-out-right 240ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
 .animate-chat-open-right {
   animation: chat-open-right 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-chat-close-right {
+  animation: chat-close-right 220ms cubic-bezier(0.4, 0, 1, 1) both;
 }
 
 .animate-backdrop-fade {
   animation: backdrop-fade 200ms ease-out both;
 }
 
+.animate-backdrop-fade-out {
+  animation: backdrop-fade-out 220ms ease-in both;
+}
+
 .animate-wallet-detail-in {
   animation: wallet-detail-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-wallet-detail-out {
+  animation: wallet-detail-out 240ms cubic-bezier(0.4, 0, 1, 1) both;
 }
 
 .rain-mode-switcher {
@@ -1481,9 +1554,14 @@ html:not(.dark) [class~="bg-white/95"] {
   .animate-sidebar-enter,
   .animate-drawer-in-left,
   .animate-drawer-in-right,
+  .animate-drawer-out-left,
+  .animate-drawer-out-right,
   .animate-chat-open-right,
+  .animate-chat-close-right,
   .animate-backdrop-fade,
-  .animate-wallet-detail-in {
+  .animate-backdrop-fade-out,
+  .animate-wallet-detail-in,
+  .animate-wallet-detail-out {
     animation: none !important;
     transition: none !important;
   }

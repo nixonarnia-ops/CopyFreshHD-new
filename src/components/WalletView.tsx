@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import {
   ArrowDownToLine,
@@ -72,6 +73,33 @@ export function WalletView({
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [cashierOpen, setCashierOpen] = useState(false);
+  const [cashierClosing, setCashierClosing] = useState(false);
+  const cashierCloseTimerRef = useRef<number | null>(null);
+
+  const closeCashier = useCallback(() => {
+    if (!cashierOpen || cashierClosing) return;
+    setCashierClosing(true);
+    cashierCloseTimerRef.current = window.setTimeout(() => {
+      setCashierOpen(false);
+      setCashierClosing(false);
+      cashierCloseTimerRef.current = null;
+    }, 240);
+  }, [cashierClosing, cashierOpen]);
+
+  const openCashier = () => {
+    if (cashierCloseTimerRef.current !== null) {
+      window.clearTimeout(cashierCloseTimerRef.current);
+      cashierCloseTimerRef.current = null;
+    }
+    setCashierClosing(false);
+    setCashierOpen(true);
+  };
+
+  useEffect(() => () => {
+    if (cashierCloseTimerRef.current !== null) {
+      window.clearTimeout(cashierCloseTimerRef.current);
+    }
+  }, []);
 
   useEffect(() => {
     setActiveDetailWallet(selectedWallet);
@@ -81,7 +109,7 @@ export function WalletView({
     if (!cashierOpen) return;
     const previousOverflow = document.body.style.overflow;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setCashierOpen(false);
+      if (event.key === 'Escape') closeCashier();
     };
     document.body.style.overflow = 'hidden';
     document.addEventListener('keydown', handleKeyDown);
@@ -89,12 +117,12 @@ export function WalletView({
       document.body.style.overflow = previousOverflow;
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [cashierOpen]);
+  }, [cashierOpen, closeCashier]);
 
   useEffect(() => {
     if (cashierRequestId <= handledCashierRequestId) return;
     setWalletTab('deposit');
-    setCashierOpen(true);
+    openCashier();
     onCashierRequestHandled?.(cashierRequestId);
   }, [
     cashierRequestId,
@@ -349,7 +377,7 @@ export function WalletView({
     if (cur) {
       handleSelectDepositCurrency(cur);
     }
-    setCashierOpen(true);
+    openCashier();
   };
 
   const handleWalletCardClick = (walletId: WalletType) => {
@@ -1383,18 +1411,22 @@ export function WalletView({
       </div>
 
       {/* Deposit & Withdraw Operations */}
-      {cashierOpen && (
+      {cashierOpen && createPortal(
         <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/70 p-0 backdrop-blur-sm animate-backdrop-fade sm:p-5"
+          className={`fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto overscroll-contain bg-slate-950/70 p-2 backdrop-blur-sm sm:p-4 ${
+            cashierClosing ? 'animate-backdrop-fade-out' : 'animate-backdrop-fade'
+          }`}
           onClick={(event) => {
-            if (event.target === event.currentTarget) setCashierOpen(false);
+            if (event.target === event.currentTarget) closeCashier();
           }}
         >
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="cashier-modal-title"
-            className="wallet-themed-surface animate-wallet-detail-in h-dvh max-h-dvh w-full max-w-6xl overflow-y-auto border-0 p-4 shadow-2xl sm:h-auto sm:max-h-[92dvh] sm:rounded-2xl sm:border sm:p-6"
+            className={`wallet-themed-surface w-[calc(100vw-1rem)] max-w-4xl max-h-[calc(100dvh-1rem)] overflow-y-auto rounded-xl border p-3 shadow-2xl sm:max-h-[90dvh] sm:rounded-2xl sm:p-5 ${
+              cashierClosing ? 'animate-wallet-detail-out' : 'animate-wallet-detail-in'
+            }`}
           >
             <div className="mb-5 flex items-start justify-between gap-4">
               <div>
@@ -1410,7 +1442,7 @@ export function WalletView({
               </div>
               <button
                 type="button"
-                onClick={() => setCashierOpen(false)}
+                onClick={closeCashier}
                 aria-label="Close deposit and withdraw"
                 className="rounded-lg border border-slate-200 p-2 text-slate-600 transition-colors hover:bg-slate-100 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/[0.08]"
               >
@@ -1871,7 +1903,8 @@ export function WalletView({
         </div>
             </div>
           </section>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Improved Wallet Transaction Ledger */}
