@@ -75,6 +75,47 @@ export function sha256Hex(input: string): string {
   return crypto.createHash('sha256').update(input).digest('hex');
 }
 
+function getKycDocumentKey(): Buffer {
+  const secret =
+    process.env.KYC_DOCUMENT_SECRET ||
+    (process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 32
+      ? process.env.SESSION_SECRET
+      : '');
+  if (secret.length < 32) {
+    throw new Error('Set KYC_DOCUMENT_SECRET to a secret of at least 32 characters.');
+  }
+  return crypto.createHash('sha256').update('hourdrop-kyc-document-v1:').update(secret).digest();
+}
+
+export function encryptKycDocument(document: Buffer): string {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', getKycDocumentKey(), iv);
+  const ciphertext = Buffer.concat([cipher.update(document), cipher.final()]);
+  return [
+    'v1',
+    iv.toString('base64'),
+    cipher.getAuthTag().toString('base64'),
+    ciphertext.toString('base64'),
+  ].join(':');
+}
+
+export function decryptKycDocument(encrypted: string): Buffer {
+  const [version, ivBase64, tagBase64, ciphertextBase64] = encrypted.split(':');
+  if (!ivBase64 || !tagBase64 || !ciphertextBase64 || version !== 'v1') {
+    throw new Error('Invalid encrypted KYC document.');
+  }
+  const decipher = crypto.createDecipheriv(
+    'aes-256-gcm',
+    getKycDocumentKey(),
+    Buffer.from(ivBase64, 'base64')
+  );
+  decipher.setAuthTag(Buffer.from(tagBase64, 'base64'));
+  return Buffer.concat([
+    decipher.update(Buffer.from(ciphertextBase64, 'base64')),
+    decipher.final(),
+  ]);
+}
+
 export function generateServerSeed(): string {
   return crypto.randomBytes(32).toString('hex');
 }

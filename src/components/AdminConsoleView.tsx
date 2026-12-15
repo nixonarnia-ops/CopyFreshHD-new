@@ -379,6 +379,13 @@ export function AdminConsoleView({
   const [detailError, setDetailError] = useState('');
   const [userDetails, setUserDetails] = useState<AdminUserDetailResponse | null>(null);
   const [exportBusyId, setExportBusyId] = useState<string | null>(null);
+  const [kycDocuments, setKycDocuments] = useState<{
+    userId: string;
+    front: { mimeType: string; dataUrl: string };
+    back: { mimeType: string; dataUrl: string } | null;
+  } | null>(null);
+  const [kycDocumentsBusyId, setKycDocumentsBusyId] = useState<string | null>(null);
+  const [kycDocumentsError, setKycDocumentsError] = useState('');
 
   // Personal 1-on-1 chat inbox state
   const [threads, setThreads] = useState<AdminSupportThread[]>([]);
@@ -657,6 +664,8 @@ export function AdminConsoleView({
     setDetailLoading(true);
     setDetailError('');
     setUserDetails(null);
+    setKycDocuments(null);
+    setKycDocumentsError('');
     try {
       const res = await apiRequest<AdminUserDetailResponse>(`/api/admin/users/${userId}/details`);
       setUserDetails(res);
@@ -1891,8 +1900,26 @@ export function AdminConsoleView({
         body: JSON.stringify({ status, reason: `Admin set KYC to ${status}` }),
       });
       void fetchOverview();
+      if (detailTargetId === userRow.id) void openUserDetails(userRow.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'KYC override failed.');
+    }
+  };
+
+  const handleViewKycDocuments = async (userId: string) => {
+    setKycDocumentsError('');
+    setKycDocuments(null);
+    setKycDocumentsBusyId(userId);
+    try {
+      const documents = await apiRequest<{
+        front: { mimeType: string; dataUrl: string };
+        back: { mimeType: string; dataUrl: string } | null;
+      }>(`/api/admin/users/${userId}/kyc-documents`);
+      setKycDocuments({ userId, ...documents });
+    } catch (err) {
+      setKycDocumentsError(err instanceof Error ? err.message : 'Unable to load KYC documents.');
+    } finally {
+      setKycDocumentsBusyId(null);
     }
   };
 
@@ -3341,6 +3368,7 @@ export function AdminConsoleView({
                     aria-label={`Override status for ${u.username}`}
                   >
                     <option value="unverified">KYC: Standard</option>
+                    <option value="pending">KYC: Pending Review</option>
                     <option value="verified">KYC: Verified</option>
                     <option value="rejected">KYC: Flagged</option>
                   </select>
@@ -3563,6 +3591,7 @@ export function AdminConsoleView({
                           aria-label={`Override status for ${u.username}`}
                         >
                           <option value="unverified">KYC: Standard</option>
+                          <option value="pending">KYC: Pending Review</option>
                           <option value="verified">KYC: Verified</option>
                           <option value="rejected">KYC: Flagged</option>
                         </select>
@@ -7574,6 +7603,77 @@ export function AdminConsoleView({
                       )}
                     </div>
                   </div>
+
+                  <section className="bg-amber-500/[0.06] border border-amber-500/25 rounded-lg p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h3 className="font-semibold text-slate-900 dark:text-white">Manual KYC Review</h3>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+                          {userDetails.user.kyc.documentType?.replaceAll('_', ' ') || 'No document type'} ·
+                          {' '}{userDetails.user.kyc.documentNumberMasked || 'No document number'}
+                          {userDetails.user.kyc.submittedAt
+                            ? ` · Submitted ${new Date(userDetails.user.kyc.submittedAt).toLocaleString()}`
+                            : ''}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={kycDocumentsBusyId === userDetails.user.id}
+                          onClick={() => void handleViewKycDocuments(userDetails.user.id)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-[#221F25] border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          {kycDocumentsBusyId === userDetails.user.id ? 'Loading...' : 'View Documents'}
+                        </button>
+                        <select
+                          value={userDetails.user.kyc.status}
+                          onChange={(e) => void handleKycOverride(userDetails.user, e.target.value as KycStatus)}
+                          aria-label="Set KYC review status"
+                          className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#111113] border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200"
+                        >
+                          <option value="pending">Pending</option>
+                          <option value="verified">Approve</option>
+                          <option value="rejected">Reject</option>
+                          <option value="unverified">Reset</option>
+                        </select>
+                      </div>
+                    </div>
+                    {userDetails.user.kyc.dateOfBirth && (
+                      <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                        Date of birth: {userDetails.user.kyc.dateOfBirth}
+                      </div>
+                    )}
+                    {kycDocumentsError && (
+                      <div className="text-xs text-rose-700 dark:text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2">
+                        {kycDocumentsError}
+                      </div>
+                    )}
+                    {kycDocuments?.userId === userDetails.user.id && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <figure className="space-y-1">
+                          <figcaption className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Front side</figcaption>
+                          <img
+                            src={kycDocuments.front.dataUrl}
+                            alt={`${userDetails.user.username} KYC document front`}
+                            referrerPolicy="no-referrer"
+                            className="max-h-80 w-full rounded-lg border border-slate-300 dark:border-slate-700 object-contain bg-black/5"
+                          />
+                        </figure>
+                        {kycDocuments.back && (
+                          <figure className="space-y-1">
+                            <figcaption className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Back side</figcaption>
+                            <img
+                              src={kycDocuments.back.dataUrl}
+                              alt={`${userDetails.user.username} KYC document back`}
+                              referrerPolicy="no-referrer"
+                              className="max-h-80 w-full rounded-lg border border-slate-300 dark:border-slate-700 object-contain bg-black/5"
+                            />
+                          </figure>
+                        )}
+                      </div>
+                    )}
+                  </section>
 
                   {/* Quick Admin Actions & Report Downloads */}
                   <div className="flex flex-wrap items-center gap-2">

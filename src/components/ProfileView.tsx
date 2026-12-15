@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, CheckCircle2, Mail, Moon, Sun, Trash2, User } from 'lucide-react';
+import { Camera, CheckCircle2, LockKeyhole, Mail, Moon, ShieldCheck, Sun, Trash2, User } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import type { ThemeMode } from '../lib/theme';
 import type { ClientUser } from '../types';
@@ -16,6 +16,22 @@ interface ProfileViewProps {
 }
 
 const ACCEPTED_TYPES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp']);
+const KYC_ACCEPTED_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+
+function readKycDocument(file: File): Promise<string> {
+  if (!KYC_ACCEPTED_TYPES.has(file.type)) {
+    throw new Error('KYC documents must be PNG, JPEG, or WebP images.');
+  }
+  if (file.size > 2.5 * 1024 * 1024) {
+    throw new Error('Each KYC image must be no larger than 2.5 MB.');
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Could not read the selected KYC image.'));
+    reader.readAsDataURL(file);
+  });
+}
 
 async function compressAvatarFile(file: File): Promise<string> {
   if (!ACCEPTED_TYPES.has(file.type)) {
@@ -76,6 +92,21 @@ export function ProfileView({
   const [saving, setSaving] = useState(false);
   const [emailSaving, setEmailSaving] = useState(false);
   const [emailPrefMsg, setEmailPrefMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordMessage, setPasswordMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [kycFullName, setKycFullName] = useState(user?.kyc.fullName || '');
+  const [kycCountry, setKycCountry] = useState(user?.kyc.country || '');
+  const [kycDateOfBirth, setKycDateOfBirth] = useState(user?.kyc.dateOfBirth || '');
+  const [kycDocumentType, setKycDocumentType] = useState<'passport' | 'national_id' | 'drivers_license'>('passport');
+  const [kycDocumentNumber, setKycDocumentNumber] = useState('');
+  const [kycFrontFile, setKycFrontFile] = useState<File | null>(null);
+  const [kycBackFile, setKycBackFile] = useState<File | null>(null);
+  const [kycAttested, setKycAttested] = useState(false);
+  const [kycSaving, setKycSaving] = useState(false);
+  const [kycMessage, setKycMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -85,8 +116,12 @@ export function ProfileView({
       setUsername(user.username);
       setAvatarPreview(user.avatarUrl);
       setAvatarTouched(false);
+      setKycFullName(user.kyc.fullName || '');
+      setKycCountry(user.kyc.country || '');
+      setKycDateOfBirth(user.kyc.dateOfBirth || '');
+      setKycDocumentType(user.kyc.documentType || 'passport');
     }
-  }, [user?.id, user?.username, user?.avatarUrl]);
+  }, [user?.id, user?.username, user?.avatarUrl, user?.kyc.fullName, user?.kyc.country, user?.kyc.dateOfBirth, user?.kyc.documentType]);
 
   const appearanceCard = (
     <div className="bg-white dark:bg-[#18171A] border border-stone-200 dark:border-amber-500/[0.14] rounded-xl p-5 space-y-4">
@@ -285,6 +320,75 @@ export function ProfileView({
     }
   };
 
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordMessage(null);
+    if (newPassword !== confirmPassword) {
+      setPasswordMessage({ ok: false, text: 'New passwords do not match.' });
+      return;
+    }
+    setPasswordSaving(true);
+    try {
+      await apiRequest('/api/auth/password/change', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordMessage({ ok: true, text: 'Password changed successfully.' });
+    } catch (err) {
+      setPasswordMessage({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Unable to change password.',
+      });
+    } finally {
+      setPasswordSaving(false);
+    }
+  };
+
+  const handleSubmitKyc = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setKycMessage(null);
+    setKycSaving(true);
+    try {
+      if (!kycFrontFile) {
+        throw new Error('Choose the front-side image of your identity document.');
+      }
+      if (kycDocumentType !== 'passport' && !kycBackFile) {
+        throw new Error('Choose the back-side image of your identity document.');
+      }
+      const frontDocumentDataUrl = await readKycDocument(kycFrontFile);
+      const backDocumentDataUrl = kycBackFile ? await readKycDocument(kycBackFile) : undefined;
+      const res = await apiRequest<{ user: ClientUser }>('/api/kyc/submit', {
+        method: 'POST',
+        body: JSON.stringify({
+          fullName: kycFullName,
+          country: kycCountry,
+          dateOfBirth: kycDateOfBirth,
+          documentType: kycDocumentType,
+          documentNumber: kycDocumentNumber,
+          frontDocumentDataUrl,
+          backDocumentDataUrl,
+          attestationConfirmed: kycAttested,
+        }),
+      });
+      onUserUpdate(res.user);
+      setKycFrontFile(null);
+      setKycBackFile(null);
+      setKycDocumentNumber('');
+      setKycAttested(false);
+      setKycMessage({ ok: true, text: 'Documents submitted securely. Your KYC is now awaiting admin review.' });
+    } catch (err) {
+      setKycMessage({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Unable to submit KYC documents.',
+      });
+    } finally {
+      setKycSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-6 max-w-3xl animate-fade-up">
       <div>
@@ -415,6 +519,229 @@ export function ProfileView({
             </button>
           </div>
         </form>
+      </div>
+
+      {/* Password Change */}
+      <div className="bg-white dark:bg-[#18171A] border border-stone-200 dark:border-amber-500/[0.14] rounded-xl p-5 space-y-4">
+        <div className="flex items-start gap-3">
+          <div className="w-9 h-9 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+            <LockKeyhole className="w-4 h-4" />
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold text-stone-900 dark:text-white">Password</h2>
+            <p className="text-xs text-stone-600 dark:text-stone-400 mt-0.5">
+              {user.authMethod === 'google'
+                ? 'Your Google account manages your password.'
+                : 'Confirm your current password before choosing a new one.'}
+            </p>
+          </div>
+        </div>
+        {user.authMethod === 'local' && (
+          <form onSubmit={(e) => void handleChangePassword(e)} className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input
+                type="password"
+                required
+                autoComplete="current-password"
+                minLength={8}
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="Current password"
+                aria-label="Current password"
+                className="w-full bg-stone-50 dark:bg-[#111113] border border-stone-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2.5 text-sm text-stone-900 dark:text-white focus:outline-none focus:border-amber-400"
+              />
+              <input
+                type="password"
+                required
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={128}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="New password"
+                aria-label="New password"
+                className="w-full bg-stone-50 dark:bg-[#111113] border border-stone-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2.5 text-sm text-stone-900 dark:text-white focus:outline-none focus:border-amber-400"
+              />
+              <input
+                type="password"
+                required
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={128}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Confirm new password"
+                aria-label="Confirm new password"
+                className="w-full bg-stone-50 dark:bg-[#111113] border border-stone-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2.5 text-sm text-stone-900 dark:text-white focus:outline-none focus:border-amber-400"
+              />
+            </div>
+            {passwordMessage && (
+              <div className={`text-xs rounded-lg px-3 py-2 border ${passwordMessage.ok ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300' : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'}`}>
+                {passwordMessage.text}
+              </div>
+            )}
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={passwordSaving}
+                className="px-4 py-2 rounded-lg bg-gradient-to-r from-yellow-400 via-amber-400 to-orange-500 text-stone-950 font-bold text-xs cursor-pointer disabled:opacity-50"
+              >
+                {passwordSaving ? 'Updating...' : 'Change Password'}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+
+      {/* KYC Submission */}
+      <div className="bg-white dark:bg-[#18171A] border border-stone-200 dark:border-amber-500/[0.14] rounded-xl p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-stone-900 dark:text-white">Identity Verification (KYC)</h2>
+              <p className="text-xs text-stone-600 dark:text-stone-400 mt-0.5">
+                Identity documents are encrypted and available only to admins reviewing your submission.
+              </p>
+            </div>
+          </div>
+          <span className={`text-[11px] font-semibold uppercase px-2.5 py-1 rounded-md border ${
+            user.kyc.status === 'verified'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+              : user.kyc.status === 'pending'
+                ? 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300'
+                : user.kyc.status === 'rejected'
+                  ? 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+                  : 'bg-stone-100 dark:bg-[#111113] border-stone-300 dark:border-stone-700 text-stone-600 dark:text-stone-300'
+          }`}>
+            {user.kyc.status}
+          </span>
+        </div>
+
+        {user.kyc.status === 'pending' && (
+          <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-lg px-3 py-2">
+            Your documents are awaiting manual admin review.
+          </p>
+        )}
+        {user.kyc.status === 'verified' && (
+          <p className="text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 rounded-lg px-3 py-2">
+            Your identity has been verified.
+          </p>
+        )}
+        {user.kyc.status === 'rejected' && user.kyc.rejectionReason && (
+          <p className="text-xs text-rose-700 dark:text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-lg px-3 py-2">
+            Review note: {user.kyc.rejectionReason}
+          </p>
+        )}
+        {(user.kyc.status === 'unverified' || user.kyc.status === 'rejected') && (
+          <form onSubmit={(e) => void handleSubmitKyc(e)} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="text-xs text-stone-700 dark:text-stone-300">
+                Full legal name
+                <input
+                  required
+                  maxLength={100}
+                  value={kycFullName}
+                  onChange={(e) => setKycFullName(e.target.value)}
+                  className="mt-1 w-full bg-stone-50 dark:bg-[#111113] border border-stone-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2.5 text-sm text-stone-900 dark:text-white focus:outline-none focus:border-amber-400"
+                />
+              </label>
+              <label className="text-xs text-stone-700 dark:text-stone-300">
+                Country of residence
+                <input
+                  required
+                  maxLength={64}
+                  value={kycCountry}
+                  onChange={(e) => setKycCountry(e.target.value)}
+                  className="mt-1 w-full bg-stone-50 dark:bg-[#111113] border border-stone-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2.5 text-sm text-stone-900 dark:text-white focus:outline-none focus:border-amber-400"
+                />
+              </label>
+              <label className="text-xs text-stone-700 dark:text-stone-300">
+                Date of birth
+                <input
+                  required
+                  type="date"
+                  value={kycDateOfBirth}
+                  onChange={(e) => setKycDateOfBirth(e.target.value)}
+                  className="mt-1 w-full bg-stone-50 dark:bg-[#111113] border border-stone-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2.5 text-sm text-stone-900 dark:text-white focus:outline-none focus:border-amber-400"
+                />
+              </label>
+              <label className="text-xs text-stone-700 dark:text-stone-300">
+                Document type
+                <select
+                  value={kycDocumentType}
+                  onChange={(e) => setKycDocumentType(e.target.value as typeof kycDocumentType)}
+                  className="mt-1 w-full bg-stone-50 dark:bg-[#111113] border border-stone-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2.5 text-sm text-stone-900 dark:text-white focus:outline-none focus:border-amber-400"
+                >
+                  <option value="passport">Passport</option>
+                  <option value="national_id">National ID</option>
+                  <option value="drivers_license">Driver license</option>
+                </select>
+              </label>
+              <label className="text-xs text-stone-700 dark:text-stone-300 sm:col-span-2">
+                Document number
+                <input
+                  required
+                  maxLength={20}
+                  value={kycDocumentNumber}
+                  onChange={(e) => setKycDocumentNumber(e.target.value)}
+                  autoComplete="off"
+                  className="mt-1 w-full bg-stone-50 dark:bg-[#111113] border border-stone-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2.5 text-sm text-stone-900 dark:text-white focus:outline-none focus:border-amber-400"
+                />
+              </label>
+              <label className="text-xs text-stone-700 dark:text-stone-300">
+                Front image (PNG, JPEG, WebP; max 2.5 MB)
+                <input
+                  required
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={(e) => setKycFrontFile(e.target.files?.[0] || null)}
+                  className="mt-1 block w-full text-xs text-stone-600 dark:text-stone-400 file:mr-2 file:px-3 file:py-2 file:rounded-md file:border file:border-stone-300 dark:file:border-stone-700 file:bg-stone-100 dark:file:bg-[#111113] file:text-stone-800 dark:file:text-stone-200"
+                />
+                {kycFrontFile && <span className="block mt-1 truncate">{kycFrontFile.name}</span>}
+              </label>
+              {kycDocumentType !== 'passport' && (
+                <label className="text-xs text-stone-700 dark:text-stone-300">
+                  Back image (required; max 2.5 MB)
+                  <input
+                    required
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={(e) => setKycBackFile(e.target.files?.[0] || null)}
+                    className="mt-1 block w-full text-xs text-stone-600 dark:text-stone-400 file:mr-2 file:px-3 file:py-2 file:rounded-md file:border file:border-stone-300 dark:file:border-stone-700 file:bg-stone-100 dark:file:bg-[#111113] file:text-stone-800 dark:file:text-stone-200"
+                  />
+                  {kycBackFile && <span className="block mt-1 truncate">{kycBackFile.name}</span>}
+                </label>
+              )}
+            </div>
+            <label className="flex items-start gap-2 text-xs text-stone-700 dark:text-stone-300">
+              <input
+                type="checkbox"
+                checked={kycAttested}
+                onChange={(e) => setKycAttested(e.target.checked)}
+                className="mt-0.5 accent-amber-500"
+              />
+              I confirm these details and identity documents belong to me and are accurate.
+            </label>
+            {kycMessage && (
+              <div className={`text-xs rounded-lg px-3 py-2 border ${kycMessage.ok ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300' : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'}`}>
+                {kycMessage.text}
+              </div>
+            )}
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={kycSaving}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-yellow-400 via-amber-400 to-orange-500 text-stone-950 font-bold text-xs cursor-pointer disabled:opacity-50"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                {kycSaving ? 'Uploading securely...' : 'Submit for Review'}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
 
       {/* Email Notifications & Promotions */}

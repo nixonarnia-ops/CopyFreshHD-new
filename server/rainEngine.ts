@@ -690,23 +690,6 @@ export function joinRainForUser(user: UserRecord) {
   round.participants.push(participant);
   saveNow();
 
-  broadcastChatMessage({
-    id: `msg-${crypto.randomUUID()}`,
-    userId: 'rainbot',
-    username: 'Rainbot',
-    type: 'rainbot_claim',
-    text: `${user.username} joined Hourly Rain ${round.roundId}! (Est. $${estimatedUsd.toFixed(4)} USD / ${formatCrypto(estimatedCrypto, round.payoutCurrency)} ${round.payoutCurrency} at drop)`,
-    meta: {
-      roundId: round.roundId,
-      userId: user.id,
-      username: user.username,
-      estimatedUsd,
-      estimatedCrypto,
-      currency: round.payoutCurrency,
-    },
-    createdAt: now,
-  });
-
   notifyUserRainJoined(user.id, {
     roundId: round.roundId,
     estimatedUsd,
@@ -1012,24 +995,6 @@ export function joinWagerRainForUser(user: UserRecord) {
   const estimatedUsd = roundCrypto('USDT', potUsd / Math.max(1, round.participants.length));
   saveNow();
 
-  broadcastChatMessage({
-    id: `msg-${crypto.randomUUID()}`,
-    userId: 'rainbot',
-    username: 'Rainbot',
-    type: 'rainbot_claim',
-    text: `${user.username} joined Wager Rain ${round.roundId}! (Qual. Wager: $${qualifiedUsd.toFixed(2)} · Est. Equal Share: $${estimatedUsd.toFixed(4)} USDT)`,
-    meta: {
-      roundId: round.roundId,
-      rainType: 'wager',
-      userId: user.id,
-      username: user.username,
-      estimatedUsd,
-      estimatedCrypto: estimatedUsd,
-      currency: 'USDT',
-    },
-    createdAt: now,
-  });
-
   notifyUserRainJoined(user.id, {
     roundId: round.roundId,
     rainType: 'wager',
@@ -1106,25 +1071,6 @@ export function joinRainAsRandomBotForAdmin(rainType: 'balance' | 'wager') {
     const estimatedUsd = roundCrypto('USDT', potUsd / Math.max(1, round.participants.length));
     saveNow();
 
-    broadcastChatMessage({
-      id: `msg-${crypto.randomUUID()}`,
-      userId: 'rainbot',
-      username: 'Rainbot',
-      type: 'rainbot_claim',
-      text: `${bot.username} joined Wager Rain ${round.roundId}! (Qual. Wager: $${(participant.wagerUsdAtJoin ?? 0).toFixed(2)} · Est. Equal Share: $${estimatedUsd.toFixed(4)} USDT)`,
-      meta: {
-        roundId: round.roundId,
-        rainType: 'wager',
-        userId: bot.id,
-        username: bot.username,
-        isBot: true,
-        estimatedUsd,
-        estimatedCrypto: estimatedUsd,
-        currency: 'USDT',
-      },
-      createdAt: now,
-    });
-
     if (isDbLoaded()) {
       void upsertBotDb(bot).catch((err) => console.error('[DB] admin bot wager rain failed:', err));
       void upsertRainRoundDb(round).catch((err) =>
@@ -1163,24 +1109,6 @@ export function joinRainAsRandomBotForAdmin(rainType: 'balance' | 'wager') {
     round.payoutCurrency,
     usdToCurrency(round.payoutCurrency, estimatedUsd)
   );
-
-  broadcastChatMessage({
-    id: `msg-${crypto.randomUUID()}`,
-    userId: 'rainbot',
-    username: 'Rainbot',
-    type: 'rainbot_claim',
-    text: `${bot.username} joined Hourly Rain ${round.roundId}! (Est. $${estimatedUsd.toFixed(4)} USD / ${formatCrypto(estimatedCrypto, round.payoutCurrency)} ${round.payoutCurrency} at drop)`,
-    meta: {
-      roundId: round.roundId,
-      userId: bot.id,
-      username: bot.username,
-      isBot: true,
-      estimatedUsd,
-      estimatedCrypto,
-      currency: round.payoutCurrency,
-    },
-    createdAt: now,
-  });
 
   return {
     bot: {

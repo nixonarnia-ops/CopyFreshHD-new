@@ -82,6 +82,16 @@ test('joinRainAsRandomBotForAdmin joins unique random bots repeatedly on Balance
       'each click should add a distinct random existing bot'
     );
     assert.ok(w3.estimatedUsd < w1.estimatedUsd, 'equal share should scale with join count');
+    assert.equal(
+      store.chatMessages.some(
+        (message) =>
+          message.type === 'rainbot_claim' &&
+          typeof message.meta?.roundId === 'string' &&
+          typeof message.meta?.userId === 'string'
+      ),
+      false,
+      'Rainbot should not announce individual joiners in chat'
+    );
 
     assert.throws(
       () => joinRainAsRandomBotForAdmin('wager'),

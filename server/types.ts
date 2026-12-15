@@ -23,7 +23,7 @@ export type GameHouseEdges = Partial<Record<GameType, number>>;
 
 export type KenoRisk = 'low' | 'medium' | 'high';
 
-export type KycStatus = 'unverified' | 'verified' | 'rejected';
+export type KycStatus = 'unverified' | 'pending' | 'verified' | 'rejected';
 
 export type AuthMethod = 'local' | 'google';
 
@@ -44,6 +44,10 @@ export interface KycRecord {
   documentType?: 'passport' | 'national_id' | 'drivers_license';
   documentNumberMasked?: string;
   documentHash?: string;
+  frontDocumentEncrypted?: string;
+  frontDocumentMimeType?: string;
+  backDocumentEncrypted?: string;
+  backDocumentMimeType?: string;
   documentCaptureConfirmed?: boolean;
   livenessCheckConfirmed?: boolean;
   submittedAt?: number;

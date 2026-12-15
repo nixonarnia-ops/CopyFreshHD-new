@@ -1174,7 +1174,7 @@ export function LudoGame({
                 }
 
                 let cellClass =
-                  'bg-[#FAF6F0] dark:bg-[#1B191F] border-[0.5px] border-stone-300/80 dark:border-white/[0.08]';
+                  'bg-[var(--valence-bg)] dark:bg-[#1B191F] border-[0.5px] border-stone-300/80 dark:border-white/[0.08]';
                 if (startMeta) {
                   cellClass = `${COLOR_STYLES[startMeta.color].bg} text-white border-[0.5px] border-white/30`;
                 } else if (homeColor) {

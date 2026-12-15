@@ -9,6 +9,8 @@ import {
   generateDepositAddresses,
   generateRecoveryCodes,
   generateServerSeed,
+  decryptKycDocument,
+  encryptKycDocument,
   hashPassword,
   sha256Hex,
   signSessionToken,
@@ -16,7 +18,7 @@ import {
   verifySessionToken,
   verifyTotpCode,
 } from './cryptoUtils.ts';
-import { verifyFirebaseGoogleToken } from './firebaseAdmin.ts';
+import { adminAuth, verifyFirebaseGoogleToken } from './firebaseAdmin.ts';
 import {
   getDetailedEmailProviderStatus,
   getEmailProviderStatus,
@@ -381,6 +383,35 @@ function consumeTotpOrRecovery(user: UserRecord, code: string): boolean {
     return true;
   }
   return false;
+}
+
+function parseKycDocument(dataUrl: unknown): { buffer: Buffer; mimeType: string } | null {
+  if (typeof dataUrl !== 'string') return null;
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/i.exec(
+    dataUrl
+  );
+  if (!match) return null;
+
+  const mimeType = match[1].toLowerCase();
+  const encoded = match[2];
+  const buffer = Buffer.from(encoded, 'base64');
+  if (
+    buffer.length === 0 ||
+    buffer.length > 2.5 * 1024 * 1024 ||
+    buffer.toString('base64').replace(/=+$/, '') !== encoded.replace(/=+$/, '')
+  ) {
+    return null;
+  }
+
+  const isJpeg = mimeType === 'image/jpeg' && buffer[0] === 0xff && buffer[1] === 0xd8;
+  const isPng =
+    mimeType === 'image/png' &&
+    buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  const isWebp =
+    mimeType === 'image/webp' &&
+    buffer.toString('ascii', 0, 4) === 'RIFF' &&
+    buffer.toString('ascii', 8, 12) === 'WEBP';
+  return isJpeg || isPng || isWebp ? { buffer, mimeType } : null;
 }
 
 function computeAgeYears(dobStr: string): number | null {
@@ -807,6 +838,69 @@ export function createApiRouter() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Login failed.';
       res.status(500).json({ error: msg });
+    }
+  });
+
+  router.post('/auth/password/change', requireAuth, async (req: AuthedRequest, res: Response) => {
+    const user = req.authUser!;
+    if (user.authMethod !== 'local') {
+      res.status(400).json({ error: 'Passwords for this account are managed by Google.' });
+      return;
+    }
+
+    const { currentPassword, newPassword } = req.body as {
+      currentPassword?: string;
+      newPassword?: string;
+    };
+    if (!currentPassword || !newPassword) {
+      res.status(400).json({ error: 'Current and new passwords are required.' });
+      return;
+    }
+    if (newPassword.length < 8 || newPassword.length > 128) {
+      res.status(400).json({ error: 'New password must be between 8 and 128 characters.' });
+      return;
+    }
+    if (!user.passwordHash || !verifyPassword(currentPassword, user.passwordHash)) {
+      res.status(401).json({ error: 'Current password is incorrect.' });
+      return;
+    }
+    if (currentPassword === newPassword) {
+      res.status(400).json({ error: 'Choose a new password different from your current one.' });
+      return;
+    }
+
+    if (user.firebaseUid) {
+      if (!adminAuth) {
+        res.status(503).json({ error: 'Password synchronization is not configured.' });
+        return;
+      }
+      try {
+        await adminAuth.updateUser(user.firebaseUid, { password: newPassword });
+      } catch (err) {
+        console.error('[AUTH] Firebase password update failed:', err);
+        res.status(503).json({ error: 'Password could not be updated. Please try again later.' });
+        return;
+      }
+    }
+
+    const oldPasswordHash = user.passwordHash;
+    user.passwordHash = hashPassword(newPassword);
+    try {
+      saveNow();
+      await upsertUserDb(user);
+      res.json({ ok: true });
+    } catch (err) {
+      user.passwordHash = oldPasswordHash;
+      saveNow();
+      if (user.firebaseUid && adminAuth) {
+        try {
+          await adminAuth.updateUser(user.firebaseUid, { password: currentPassword });
+        } catch (rollbackErr) {
+          console.error('[AUTH] Firebase password rollback failed:', rollbackErr);
+        }
+      }
+      console.error('[AUTH] Password persistence failed:', err);
+      res.status(500).json({ error: 'Password could not be saved. Please try again.' });
     }
   });
 
@@ -1479,6 +1573,10 @@ export function createApiRouter() {
       res.status(400).json({ error: 'KYC is already verified on this account.' });
       return;
     }
+    if (user.kyc.status === 'pending') {
+      res.status(409).json({ error: 'Your KYC documents are already awaiting admin review.' });
+      return;
+    }
 
     const {
       fullName,
@@ -1486,16 +1584,18 @@ export function createApiRouter() {
       dateOfBirth,
       documentType,
       documentNumber,
-      documentCaptureConfirmed,
-      livenessCheckConfirmed,
+      frontDocumentDataUrl,
+      backDocumentDataUrl,
+      attestationConfirmed,
     } = req.body as {
       fullName?: string;
       country?: string;
       dateOfBirth?: string;
       documentType?: 'passport' | 'national_id' | 'drivers_license';
       documentNumber?: string;
-      documentCaptureConfirmed?: boolean;
-      livenessCheckConfirmed?: boolean;
+      frontDocumentDataUrl?: string;
+      backDocumentDataUrl?: string;
+      attestationConfirmed?: boolean;
     };
 
     const cleanName = (fullName || '').trim();
@@ -1515,22 +1615,25 @@ export function createApiRouter() {
       return;
     }
     if (!/^[A-Z0-9-]{6,20}$/.test(cleanDoc)) {
-      user.kyc = {
-        status: 'rejected',
-        fullName: cleanName,
-        country: cleanCountry,
-        dateOfBirth,
-        documentType,
-        submittedAt: Date.now(),
-        rejectionReason: 'Document number must be 6–20 alphanumeric characters.',
-      };
-      saveNow();
-      await upsertUserDb(user);
-      res.status(400).json({ error: user.kyc.rejectionReason, user: sanitizeUserForClient(user) });
+      res.status(400).json({ error: 'Document number must be 6–20 alphanumeric characters.' });
       return;
     }
-    if (!documentCaptureConfirmed || !livenessCheckConfirmed) {
-      res.status(400).json({ error: 'Document capture and liveness check confirmations are required.' });
+    if (!attestationConfirmed) {
+      res.status(400).json({ error: 'Confirm that the details and documents belong to you.' });
+      return;
+    }
+    const frontDocument = parseKycDocument(frontDocumentDataUrl);
+    const backDocument = backDocumentDataUrl ? parseKycDocument(backDocumentDataUrl) : null;
+    if (!frontDocument) {
+      res.status(400).json({ error: 'Upload a valid front-side document image (PNG, JPEG, or WebP, max 2.5 MB).' });
+      return;
+    }
+    if (backDocumentDataUrl && !backDocument) {
+      res.status(400).json({ error: 'The back-side document image is invalid or too large.' });
+      return;
+    }
+    if (documentType !== 'passport' && !backDocument) {
+      res.status(400).json({ error: 'Upload both sides of your identity card or driver license.' });
       return;
     }
 
@@ -1540,59 +1643,53 @@ export function createApiRouter() {
       return;
     }
     if (age < 18) {
-      user.kyc = {
-        status: 'rejected',
-        fullName: cleanName,
-        country: cleanCountry,
-        dateOfBirth,
-        documentType,
-        submittedAt: Date.now(),
-        rejectionReason: 'Automatic KYC rejected: applicant must be at least 18 years old.',
-      };
-      saveNow();
-      await upsertUserDb(user);
-      res.status(400).json({ error: user.kyc.rejectionReason, user: sanitizeUserForClient(user) });
+      res.status(400).json({ error: 'KYC submissions are only available to applicants aged 18 or older.' });
       return;
     }
 
     const docHash = sha256Hex(`${cleanCountry.toUpperCase()}:${documentType}:${cleanDoc}`);
     const existingOwner = store.kycDocumentHashes[docHash];
     if (existingOwner && existingOwner !== user.id) {
-      user.kyc = {
-        status: 'rejected',
-        fullName: cleanName,
-        country: cleanCountry,
-        dateOfBirth,
-        documentType,
-        submittedAt: Date.now(),
-        rejectionReason: 'Duplicate identity document detected across another HourDrop account.',
-      };
-      saveNow();
-      await upsertUserDb(user);
-      res.status(409).json({ error: user.kyc.rejectionReason, user: sanitizeUserForClient(user) });
+      res.status(409).json({ error: 'This identity document is already linked to another account.' });
+      return;
+    }
+
+    let frontDocumentEncrypted: string;
+    let backDocumentEncrypted: string | undefined;
+    try {
+      frontDocumentEncrypted = encryptKycDocument(frontDocument.buffer);
+      backDocumentEncrypted = backDocument
+        ? encryptKycDocument(backDocument.buffer)
+        : undefined;
+    } catch (err) {
+      console.error('[KYC] Secure document encryption is unavailable:', err);
+      res.status(503).json({
+        error: 'Secure document storage is not configured. Please contact support.',
+      });
       return;
     }
 
     const now = Date.now();
     store.kycDocumentHashes[docHash] = user.id;
     user.kyc = {
-      status: 'verified',
+      status: 'pending',
       fullName: cleanName,
       country: cleanCountry,
       dateOfBirth,
       documentType,
       documentNumberMasked: `${'*'.repeat(Math.max(2, cleanDoc.length - 4))}${cleanDoc.slice(-4)}`,
       documentHash: docHash,
-      documentCaptureConfirmed: true,
-      livenessCheckConfirmed: true,
+      frontDocumentEncrypted,
+      frontDocumentMimeType: frontDocument.mimeType,
+      backDocumentEncrypted,
+      backDocumentMimeType: backDocument?.mimeType,
       submittedAt: now,
-      verifiedAt: now,
     };
     saveNow();
     await upsertKycHashDb(docHash, user.id);
     await upsertUserDb(user);
 
-    res.json({ user: sanitizeUserForClient(user) });
+    res.json({ user: sanitizeUserForClient(user), status: 'pending' });
   });
 
   // =======================
@@ -3066,6 +3163,42 @@ export function createApiRouter() {
     res.json({ ok: true });
   });
 
+  router.get('/admin/users/:userId/kyc-documents', requireAdmin, (req: AuthedRequest, res: Response) => {
+    const target = store.users[req.params.userId];
+    if (!target) {
+      res.status(404).json({ error: 'User not found.' });
+      return;
+    }
+    if (!target.kyc.frontDocumentEncrypted || !target.kyc.frontDocumentMimeType) {
+      res.status(404).json({ error: 'No KYC documents are available for this user.' });
+      return;
+    }
+
+    try {
+      const front = decryptKycDocument(target.kyc.frontDocumentEncrypted);
+      const back =
+        target.kyc.backDocumentEncrypted && target.kyc.backDocumentMimeType
+          ? {
+              mimeType: target.kyc.backDocumentMimeType,
+              dataUrl: `data:${target.kyc.backDocumentMimeType};base64,${decryptKycDocument(
+                target.kyc.backDocumentEncrypted
+              ).toString('base64')}`,
+            }
+          : null;
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        front: {
+          mimeType: target.kyc.frontDocumentMimeType,
+          dataUrl: `data:${target.kyc.frontDocumentMimeType};base64,${front.toString('base64')}`,
+        },
+        back,
+      });
+    } catch (err) {
+      console.error(`[KYC] Unable to decrypt documents for user ${target.id}:`, err);
+      res.status(503).json({ error: 'KYC documents cannot be decrypted with current server configuration.' });
+    }
+  });
+
   router.post('/admin/users/:userId/kyc', requireAdmin, async (req: AuthedRequest, res: Response) => {
     const admin = req.authUser!;
     const { userId } = req.params;
@@ -3075,7 +3208,7 @@ export function createApiRouter() {
       return;
     }
     const { status, reason } = req.body as { status?: KycStatus; reason?: string };
-    if (!status || !['unverified', 'verified', 'rejected'].includes(status)) {
+    if (!status || !['unverified', 'pending', 'verified', 'rejected'].includes(status)) {
       res.status(400).json({ error: 'Invalid KYC status.' });
       return;
     }
@@ -5446,7 +5579,9 @@ export function createApiRouter() {
 
       const kycRaw = raw.kycStatus;
       const kycStatus: KycStatus =
-        kycRaw === 'verified' || kycRaw === 'rejected' ? kycRaw : prev?.kycStatus || 'unverified';
+        kycRaw === 'pending' || kycRaw === 'verified' || kycRaw === 'rejected'
+          ? kycRaw
+          : prev?.kycStatus || 'unverified';
 
       const next: CombinedLegacyUser = {
         idCandidates,

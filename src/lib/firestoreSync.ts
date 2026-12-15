@@ -64,7 +64,9 @@ function sanitizePlayerPayload(
     clientSeed: (user.fairness?.clientSeed || 'default_seed').slice(0, 64),
     nonce: Math.max(0, Math.min(100_000_000, Math.trunc(Number(user.fairness?.nonce || 0)))),
     kycStatus:
-      user.kyc?.status === 'verified' || user.kyc?.status === 'rejected'
+      user.kyc?.status === 'pending' ||
+      user.kyc?.status === 'verified' ||
+      user.kyc?.status === 'rejected'
         ? user.kyc.status
         : 'unverified',
     twoFactorEnabled: Boolean(user.twoFactorEnabled),

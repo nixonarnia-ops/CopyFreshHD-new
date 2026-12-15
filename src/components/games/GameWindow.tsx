@@ -230,7 +230,7 @@ export function GameWindow({
 
   return (
     <div
-      className="fixed inset-0 z-[45] bg-[#FAF6F0] dark:bg-[#111113] flex flex-col overflow-y-auto animate-fade-up"
+      className="fixed inset-0 z-[45] bg-[var(--valence-bg)] dark:bg-[#111113] flex flex-col overflow-y-auto animate-fade-up"
       role="dialog"
       aria-modal="true"
       aria-label={`${meta.label} game window`}

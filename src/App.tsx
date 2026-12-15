@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Bell, ExternalLink, Gamepad2, LogOut, Megaphone, Menu, MessageSquare, Trophy, Wallet, X } from 'lucide-react';
+import { AlertTriangle, Bell, ExternalLink, Gamepad2, LogOut, Megaphone, Menu, MessageSquare, Swords, Trophy, User, Wallet, X } from 'lucide-react';
 import { applyTheme, getStoredTheme, type ThemeMode } from './lib/theme';
 import { applyWalletTheme } from './lib/walletTheme';
 import {
@@ -128,6 +128,8 @@ function buildUserNotificationsFromTxs(txs: TransactionRecord[]): TxNotification
 
 export default function App() {
   const [section, setSection] = useState<SectionId>('home');
+  const [cashierRequestId, setCashierRequestId] = useState(0);
+  const [handledCashierRequestId, setHandledCashierRequestId] = useState(0);
   const [activeGame, setActiveGame] = useState<GameType>('mines');
   const [openedGameWindow, setOpenedGameWindow] = useState<GameType | null>(null);
   const [selectedWallet, setSelectedWallet] = useState<WalletType>('main');
@@ -135,6 +137,7 @@ export default function App() {
     () => typeof window !== 'undefined' && window.innerWidth < 1280
   );
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [mobileQuickMenuOpen, setMobileQuickMenuOpen] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => applyTheme(getStoredTheme()));
   const [user, setUser] = useState<ClientUser | null>(null);
   const [rainConfig, setRainConfig] = useState<RainConfig>(DEFAULT_RAIN_CONFIG);
@@ -901,6 +904,46 @@ export default function App() {
     setOpenedGameWindow(game);
   }, []);
 
+  const handleOpenWalletCashier = () => {
+    setSection('wallet');
+    setCashierRequestId((requestId) => requestId + 1);
+  };
+
+  const selectMobileQuickMenuItem = (
+    destination: 'wallet' | 'profile' | 'originals' | 'pvp' | 'sports'
+  ) => {
+    setMobileQuickMenuOpen(false);
+    if (destination === 'sports') {
+      setSection('home');
+      window.setTimeout(
+        () =>
+          document
+            .getElementById('folder-sports-heading')
+            ?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+        0
+      );
+      return;
+    }
+    if (destination === 'pvp') {
+      setActiveGame('ludo');
+      setSection('games');
+      return;
+    }
+    setSection(destination === 'originals' ? 'games' : destination);
+  };
+
+  const mobileQuickMenuItems: {
+    id: 'wallet' | 'profile' | 'originals' | 'pvp' | 'sports';
+    label: string;
+    Icon: typeof Wallet;
+  }[] = [
+    { id: 'wallet', label: 'Wallet', Icon: Wallet },
+    { id: 'profile', label: 'Profile', Icon: User },
+    { id: 'originals', label: 'Originals', Icon: Gamepad2 },
+    { id: 'pvp', label: 'PvP', Icon: Swords },
+    { id: 'sports', label: 'Sports', Icon: Trophy },
+  ];
+
   const liveWagerRacesCount = wagerRaces.filter((r) => r.status === 'LIVE').length;
   const liveRainWindowOpen = Boolean(
     (currentRainRound && currentRainRound.status === 'LIVE') ||
@@ -908,7 +951,7 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-dvh w-full max-w-full overflow-x-clip bg-[#FAF6F0] dark:bg-[#111113] text-stone-900 dark:text-stone-100 flex flex-col transition-colors duration-200">
+    <div className="min-h-dvh w-full max-w-full overflow-x-clip bg-[var(--valence-bg)] dark:bg-[#111113] text-stone-900 dark:text-stone-100 flex flex-col transition-colors duration-200">
       <StartupSplash siteName={siteSettings.siteName || 'HourDrop'} />
       <div className="h-[3px] w-full valence-spectrum-bar shrink-0" />
       <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#161518]/95 backdrop-blur-md border-b border-stone-200 dark:border-amber-500/[0.14]">
@@ -946,7 +989,7 @@ export default function App() {
                 user={user}
                 selectedWallet={selectedWallet}
                 onSelectWallet={setSelectedWallet}
-                onOpenWallet={() => setSection('wallet')}
+                onOpenWallet={handleOpenWalletCashier}
               />
             </div>
           )}
@@ -1050,7 +1093,7 @@ export default function App() {
               user={user}
               selectedWallet={selectedWallet}
               onSelectWallet={setSelectedWallet}
-              onOpenWallet={() => setSection('wallet')}
+              onOpenWallet={handleOpenWalletCashier}
               compact
             />
           </div>
@@ -1227,6 +1270,9 @@ export default function App() {
                 siteSettings={siteSettings}
                 depositCurrencies={depositCurrencies}
                 selectedWallet={selectedWallet}
+                cashierRequestId={cashierRequestId}
+                handledCashierRequestId={handledCashierRequestId}
+                onCashierRequestHandled={setHandledCashierRequestId}
                 onSelectWallet={setSelectedWallet}
                 refreshTick={walletRefreshTick}
                 onUserUpdate={handleUserUpdate}
@@ -1371,66 +1417,82 @@ export default function App() {
         />
       </div>
 
+      {mobileQuickMenuOpen && (
+        <div
+          id="mobile-quick-menu"
+          className="mobile-quick-menu animate-fade-up lg:hidden fixed bottom-[calc(env(safe-area-inset-bottom)+5.4rem)] left-3 right-3 z-50 grid grid-cols-5 gap-1 p-2"
+          aria-label="Quick navigation"
+        >
+          {mobileQuickMenuItems.map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => selectMobileQuickMenuItem(id)}
+              className="mobile-quick-menu-item"
+            >
+              <Icon className="h-5 w-5" aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       <nav
-      aria-label="Mobile navigation"
-      className="mobile-bottom-nav lg:hidden fixed bottom-[calc(env(safe-area-inset-bottom)+0.6rem)] left-3 right-3 z-40"
+        aria-label="Mobile navigation"
+        className="mobile-bottom-nav lg:hidden fixed bottom-[calc(env(safe-area-inset-bottom)+0.6rem)] left-3 right-3 z-40"
       >
-      <div className="grid grid-cols-5 items-end h-[5.25rem] px-2">
-        <button
-          type="button"
-          onClick={() => setMobileSidebarOpen(true)}
-          aria-label="Open menu"
-          className="mobile-bottom-nav-item"
-        >
-          <Menu className="w-6 h-6" />
-          <span>Menu</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setSection('home')}
-          aria-current={section === 'home' ? 'page' : undefined}
-          className={`mobile-bottom-nav-item ${section === 'home' ? 'is-active' : ''}`}
-        >
-          <Gamepad2 className="w-6 h-6" />
-          <span>Casino</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setSection('wallet')}
-          aria-current={section === 'wallet' ? 'page' : undefined}
-          className={`mobile-wallet-tab ${section === 'wallet' ? 'is-active' : ''}`}
-        >
-          <img
-            src="/assets/aistudio/1797083378671_bf045f2e.jpg"
-            alt=""
-            draggable={false}
-            className="mobile-wallet-logo h-10 w-10 rounded-xl object-cover"
-          />
-          <span className="sr-only">Wallet</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setSection('home');
-            window.setTimeout(
-              () => document.getElementById('folder-sports-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-              0
-            );
-          }}
-          className="mobile-bottom-nav-item"
-        >
-          <Trophy className="w-6 h-6" />
-          <span>Sports</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobileChatOpen(true)}
-          className="mobile-bottom-nav-item"
-        >
-          <MessageSquare className="w-6 h-6 fill-current" />
-          <span>Chat</span>
-        </button>
-      </div>
+        <div className="grid grid-cols-5 items-end h-[4.75rem] px-2">
+          <button
+            type="button"
+            onClick={() => setMobileQuickMenuOpen((open) => !open)}
+            aria-label="Open quick navigation"
+            aria-expanded={mobileQuickMenuOpen}
+            aria-controls="mobile-quick-menu"
+            className={`mobile-bottom-nav-item ${mobileQuickMenuOpen ? 'is-active' : ''}`}
+          >
+            <Menu className="w-5 h-5" />
+            <span>Menu</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSection('home')}
+            aria-current={section === 'home' ? 'page' : undefined}
+            className={`mobile-bottom-nav-item ${section === 'home' ? 'is-active' : ''}`}
+          >
+            <Gamepad2 className="w-5 h-5" />
+            <span>Casino</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSection('wallet')}
+            aria-current={section === 'wallet' ? 'page' : undefined}
+            className={`mobile-wallet-tab ${section === 'wallet' ? 'is-active' : ''}`}
+          >
+            <img
+              src="/assets/aistudio/1797083378671_bf045f2e.jpg"
+              alt=""
+              draggable={false}
+              className="mobile-wallet-logo h-10 w-10 rounded-xl object-cover"
+            />
+            <span className="sr-only">Wallet</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => selectMobileQuickMenuItem('sports')}
+            className="mobile-bottom-nav-item"
+          >
+            <Trophy className="w-5 h-5" />
+            <span>Sports</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileChatOpen(true)}
+            className="mobile-bottom-nav-item"
+          >
+            <MessageSquare className="w-5 h-5 fill-current" />
+            <span>Chat</span>
+          </button>
+        </div>
       </nav>
 
       {rainToast && (

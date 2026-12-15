@@ -492,7 +492,7 @@ export function HomeView({
 
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex items-start sm:items-center gap-4 sm:gap-5">
-            <div className="home-main-logo w-24 h-24 sm:w-28 sm:h-28 lg:w-32 lg:h-32 rounded-[1.75rem] overflow-hidden border border-amber-400/35 dark:border-amber-400/45 bg-[#161618] shrink-0 flex items-center justify-center">
+            <div className="home-main-logo w-32 h-32 sm:w-36 sm:h-36 lg:w-40 lg:h-40 rounded-[1.75rem] overflow-hidden border border-amber-400/35 dark:border-amber-400/45 bg-[#161618] shrink-0 flex items-center justify-center">
               {!heroImgFailed ? (
                 <img
                   src="/assets/aistudio/1797083378671_bf045f2e.jpg"

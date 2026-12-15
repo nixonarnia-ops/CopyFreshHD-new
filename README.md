@@ -8,6 +8,8 @@ The app listens on Render's assigned `PORT`. Keep the existing `SESSION_SECRET` 
 
 For a dashboard-managed Render service, use `npm ci --include=dev --legacy-peer-deps && npm run build` as the build command, `npm run db:push` as the pre-deploy command, and `npm start` as the start command. Set `NODE_ENV=production` and keep the existing `DATABASE_URL` and `SESSION_SECRET` environment variables.
 
+For encrypted manual KYC document review, set a stable `KYC_DOCUMENT_SECRET` of at least 32 characters in the service environment. Back it up securely and keep the same value across deploys; changing or losing it makes previously submitted documents unreadable. Without this secret (or a `SESSION_SECRET` of at least 32 characters), KYC uploads are unavailable.
+
 Set `APP_URL` to the public Render URL in the service's environment settings. Add `GEMINI_API_KEY` if Gemini-powered features are needed. For automated email, configure either `RESEND_API_KEY` or the `SMTP_*` settings (including `EMAIL_FROM`). Optional `ETHERSCAN_API_KEY` and `BSCSCAN_API_KEY` improve on-chain verification. Review schema changes carefully before deploying to a database with existing data.
 
 For local PostgreSQL, set `DATABASE_URL` before running `npm run db:push`, then use `npm run dev`.

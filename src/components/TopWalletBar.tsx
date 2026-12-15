@@ -1,4 +1,5 @@
-import { ArrowDownToLine, Check, CloudRain, Gift, Wallet } from 'lucide-react';
+import { useId, useState } from 'react';
+import { ArrowDownToLine, Check, ChevronDown, CloudRain, Gift, Wallet } from 'lucide-react';
 import type { ClientUser, WalletType } from '../types';
 import { SmartBalanceIcon } from './SmartBalanceIcon';
 
@@ -28,6 +29,8 @@ export function TopWalletBar({
   onOpenWallet,
   compact = false,
 }: TopWalletBarProps) {
+  const [walletsOpen, setWalletsOpen] = useState(false);
+  const walletSwitcherId = useId();
   const mainBal = user.balances.USDT || 0;
   const rainBal = user.rainBalanceUsdt || 0;
   const bonusBal = user.bonusBalanceUsdt || 0;
@@ -106,11 +109,14 @@ export function TopWalletBar({
 
   if (compact) {
     return (
-      <div className="space-y-1.5 w-full">
+      <div className="relative w-full">
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={onOpenWallet}
+            onClick={() => setWalletsOpen((open) => !open)}
+            aria-expanded={walletsOpen}
+            aria-controls={walletSwitcherId}
+            title="Choose active wallet"
             className="flex items-center gap-2 min-w-0 cursor-pointer text-left"
           >
             <SmartBalanceIcon
@@ -128,6 +134,12 @@ export function TopWalletBar({
                 {formatWalletUsd(activeWalletObj.balance)} USDT
               </div>
             </div>
+            <ChevronDown
+              className={`w-4 h-4 shrink-0 text-stone-500 transition-transform ${
+                walletsOpen ? 'rotate-180' : ''
+              }`}
+              aria-hidden="true"
+            />
           </button>
 
           <button
@@ -140,57 +152,65 @@ export function TopWalletBar({
           </button>
         </div>
 
-        <div
-          className="grid grid-cols-3 gap-1.5 w-full"
-          role="group"
-          aria-label="Select active playing wallet"
-        >
-          {wallets.map((w) => {
-            const Icon = w.icon;
-            const isActive = selectedWallet === w.id;
-            return (
-              <button
-                key={w.id}
-                type="button"
-                aria-pressed={isActive}
-                onClick={() => onSelectWallet(w.id)}
-                title={`Switch to ${w.label} Wallet (${formatWalletUsd(w.balance)} USDT)`}
-                className={`flex items-center justify-between gap-1 rounded-lg border px-2 py-1.5 min-w-0 transition-all cursor-pointer whitespace-nowrap ${
-                  isActive
-                    ? w.activeClass
-                    : 'bg-white/85 dark:bg-[#1B1A1E]/90 border-stone-200/80 dark:border-white/[0.08] text-stone-700 dark:text-slate-300'
-                }`}
-              >
-                <span className="inline-flex items-center gap-1 min-w-0">
-                  <Icon
-                    className={`w-3 h-3 shrink-0 ${
-                      isActive ? w.iconActiveClass : 'text-stone-500 dark:text-stone-400'
-                    }`}
-                  />
-                  <span className="text-[10.5px] font-semibold truncate">{w.label}</span>
-                </span>
-                <span
-                  className={`text-[10.5px] font-mono tabular-nums font-bold shrink-0 ${
-                    isActive ? w.balActiveClass : 'text-stone-900 dark:text-stone-100'
+        {walletsOpen && (
+          <div
+            id={walletSwitcherId}
+            className="absolute left-0 right-0 top-full z-50 mt-2 grid grid-cols-1 gap-1.5 rounded-xl border border-stone-200 bg-white p-2 shadow-xl dark:border-white/[0.1] dark:bg-[#18171A]"
+            role="group"
+            aria-label="Select active playing wallet"
+          >
+            {wallets.map((w) => {
+              const Icon = w.icon;
+              const isActive = selectedWallet === w.id;
+              return (
+                <button
+                  key={w.id}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => {
+                    onSelectWallet(w.id);
+                    setWalletsOpen(false);
+                  }}
+                  title={`Switch to ${w.label} Wallet (${formatWalletUsd(w.balance)} USDT)`}
+                  className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 min-w-0 transition-all cursor-pointer whitespace-nowrap ${
+                    isActive
+                      ? w.activeClass
+                      : 'bg-white/85 dark:bg-[#1B1A1E]/90 border-stone-200/80 dark:border-white/[0.08] text-stone-700 dark:text-slate-300'
                   }`}
                 >
-                  {formatWalletUsd(w.balance)}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                  <span className="inline-flex items-center gap-2 min-w-0">
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        isActive ? w.iconActiveClass : 'text-stone-500 dark:text-stone-400'
+                      }`}
+                    />
+                    <span className="text-xs font-semibold truncate">{w.label} Wallet</span>
+                  </span>
+                  <span
+                    className={`text-xs font-mono tabular-nums font-bold shrink-0 ${
+                      isActive ? w.balActiveClass : 'text-stone-900 dark:text-stone-100'
+                    }`}
+                  >
+                    {formatWalletUsd(w.balance)} USDT
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
     );
   }
 
   return (
-    <div className="flex items-center gap-2.5 min-w-0">
+    <div className="relative flex items-center gap-2.5 min-w-0">
       {/* Bigger Smart Animated Active Balance Display */}
       <button
         type="button"
-        onClick={onOpenWallet}
-        title={`Active: ${activeWalletObj.label} Wallet (${activeWalletObj.statusHint}) — Click to open wallet details`}
+        onClick={() => setWalletsOpen((open) => !open)}
+        aria-expanded={walletsOpen}
+        aria-controls={walletSwitcherId}
+        title={`Active: ${activeWalletObj.label} Wallet (${activeWalletObj.statusHint}) — Choose wallet`}
         className="flex items-center gap-2.5 pl-1 pr-3 py-1 rounded-xl border border-stone-200/90 dark:border-white/[0.1] bg-white/95 dark:bg-[#141317]/95 hover:border-[var(--wallet-accent-strong)] transition-all cursor-pointer shrink-0 group shadow-xs"
       >
         <SmartBalanceIcon
@@ -210,50 +230,66 @@ export function TopWalletBar({
             {formatWalletUsd(activeWalletObj.balance)}
           </div>
         </div>
+        <ChevronDown
+          className={`w-4 h-4 shrink-0 text-stone-500 transition-transform ${
+            walletsOpen ? 'rotate-180' : ''
+          }`}
+          aria-hidden="true"
+        />
       </button>
 
-      {/* Compact 3-Wallet Switcher with Smaller Icons */}
-      <div
-        className="flex items-center gap-1 bg-stone-100/90 dark:bg-[#0F0E11] border border-stone-200 dark:border-white/[0.09] rounded-xl p-1"
-        role="group"
-        aria-label="Select active playing wallet"
-      >
-        {wallets.map((w) => {
-          const Icon = w.icon;
-          const isActive = selectedWallet === w.id;
-          return (
-            <button
-              key={w.id}
-              type="button"
-              aria-pressed={isActive}
-              onClick={() => onSelectWallet(w.id)}
-              title={`Use ${w.label} Wallet (${formatWalletUsd(w.balance)} USDT) — changes site UI theme`}
-              className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                isActive
-                  ? w.activeClass
-                  : 'bg-white/80 dark:bg-[#1B1A1E]/85 border-stone-200/70 dark:border-transparent text-stone-700 dark:text-stone-300 hover:bg-white dark:hover:bg-[#252329]'
-              }`}
-            >
-              <Icon
-                className={`w-3 h-3 shrink-0 ${
-                  isActive ? w.iconActiveClass : 'text-stone-500 dark:text-stone-400'
-                }`}
-              />
-              <span className="text-[11px] font-semibold tracking-tight">{w.label}</span>
-              <span
-                className={`text-[11px] font-mono tabular-nums font-bold ${
-                  isActive ? w.balActiveClass : 'text-stone-900 dark:text-stone-100'
+      {walletsOpen && (
+        <div
+          id={walletSwitcherId}
+          className="absolute right-0 top-full z-50 mt-2 w-72 rounded-xl border border-stone-200 bg-white p-2 shadow-xl dark:border-white/[0.1] dark:bg-[#18171A]"
+          role="group"
+          aria-label="Select active playing wallet"
+        >
+          {wallets.map((w) => {
+            const Icon = w.icon;
+            const isActive = selectedWallet === w.id;
+            return (
+              <button
+                key={w.id}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => {
+                  onSelectWallet(w.id);
+                  setWalletsOpen(false);
+                }}
+                title={`Use ${w.label} Wallet (${formatWalletUsd(w.balance)} USDT) — changes site UI theme`}
+                className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-all cursor-pointer ${
+                  isActive
+                    ? w.activeClass
+                    : 'bg-white/80 dark:bg-[#1B1A1E]/85 border-stone-200/70 dark:border-transparent text-stone-700 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-[#252329]'
                 }`}
               >
-                {formatWalletUsd(w.balance)}
-              </span>
-              {isActive && (
-                <Check className={`w-2.5 h-2.5 shrink-0 ${w.iconActiveClass}`} aria-hidden="true" />
-              )}
-            </button>
-          );
-        })}
-      </div>
+                <span className="flex items-center gap-2">
+                  <Icon
+                    className={`w-4 h-4 shrink-0 ${
+                      isActive ? w.iconActiveClass : 'text-stone-500 dark:text-stone-400'
+                    }`}
+                  />
+                  <span className="text-xs font-semibold">{w.label} Wallet</span>
+                  {isActive && (
+                    <Check
+                      className={`w-3 h-3 shrink-0 ${w.iconActiveClass}`}
+                      aria-hidden="true"
+                    />
+                  )}
+                </span>
+                <span
+                  className={`text-xs font-mono tabular-nums font-bold ${
+                    isActive ? w.balActiveClass : 'text-stone-900 dark:text-stone-100'
+                  }`}
+                >
+                  {formatWalletUsd(w.balance)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Separate Deposit Bar Button */}
       <button

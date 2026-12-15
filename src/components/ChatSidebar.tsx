@@ -143,7 +143,16 @@ export function ChatSidebar({
   desktopOpen = true,
   onToggleDesktop,
 }: ChatSidebarProps) {
-  const safeMessages = Array.isArray(messages) ? messages : [];
+  const safeMessages = Array.isArray(messages)
+    ? messages.filter(
+        (message) =>
+          !(
+            message.type === 'rainbot_claim' &&
+            typeof message.meta?.roundId === 'string' &&
+            typeof message.meta?.userId === 'string'
+          )
+      )
+    : [];
   const safeCoinDrops = Array.isArray(coinDrops) ? coinDrops : [];
   const safeTriviaDrops = Array.isArray(triviaDrops) ? triviaDrops : [];
 
@@ -714,17 +723,15 @@ export function ChatSidebar({
           }`}
         >
           {/* Switcher between Balance Rain and Wager Rain */}
-          <div className="grid grid-cols-2 gap-1 bg-slate-100 dark:bg-[#111113] p-1 rounded-lg border border-slate-200 dark:border-amber-500/[0.14]">
+          <div className="rain-mode-switcher grid grid-cols-2 gap-1 rounded-lg p-1">
             <button
               type="button"
               onClick={() => {
                 setRainCardMode('balance');
                 setClaimFeedback(null);
               }}
-              className={`py-1 px-2 rounded-md text-[11px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1 ${
-                rainCardMode === 'balance'
-                  ? 'bg-yellow-400/20 text-yellow-800 dark:text-yellow-300 border border-yellow-400/40'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white border border-transparent'
+              className={`rain-mode-tab py-1 px-2 rounded-md text-[11px] font-semibold cursor-pointer flex items-center justify-center gap-1 ${
+                rainCardMode === 'balance' ? 'is-active' : ''
               }`}
             >
               <span>Balance Rain</span>
@@ -736,10 +743,8 @@ export function ChatSidebar({
                 setRainCardMode('wager');
                 setClaimFeedback(null);
               }}
-              className={`py-1 px-2 rounded-md text-[11px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1 ${
-                rainCardMode === 'wager'
-                  ? 'bg-blue-600/20 text-blue-800 dark:text-blue-300 border border-blue-500/40'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white border border-transparent'
+              className={`rain-mode-tab py-1 px-2 rounded-md text-[11px] font-semibold cursor-pointer flex items-center justify-center gap-1 ${
+                rainCardMode === 'wager' ? 'is-active' : ''
               }`}
             >
               <span>${wagerPotUsd.toFixed(0)} Wager Rain</span>
@@ -970,14 +975,24 @@ export function ChatSidebar({
         <>
           {/* Pinned Chat Message Banner */}
           {pinnedMessage && (
-            <div className="px-3 py-2 bg-yellow-400/12 border-b border-yellow-400/35 flex items-start justify-between gap-2 shrink-0">
-              <div className="flex items-start gap-2 min-w-0 text-xs">
-                <Pin className="w-3.5 h-3.5 text-yellow-600 dark:text-yellow-400 shrink-0 mt-0.5" />
+            <div
+              className={`flex shrink-0 items-start justify-between gap-3 px-3 py-3 ${
+                pinnedMessage.isAdmin
+                  ? 'border-b border-amber-500/60 bg-gradient-to-r from-yellow-300/30 via-amber-100/20 to-orange-300/20 shadow-md dark:from-amber-400/20 dark:via-[#221A0C] dark:to-[#24180E]'
+                  : 'border-b border-yellow-400/35 bg-yellow-400/12'
+              }`}
+            >
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-500/40 bg-yellow-400/25 text-amber-700 shadow-sm dark:text-amber-300">
+                  <Pin className="h-4 w-4" />
+                </span>
                 <div className="min-w-0">
-                  <div className="text-[10px] font-mono uppercase text-yellow-700 dark:text-yellow-300 font-semibold">
-                    Pinned · {pinnedMessage.isAdmin ? 'ADMIN' : pinnedMessage.username}
+                  <div className="font-mono text-[11px] font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                    {pinnedMessage.isAdmin
+                      ? 'Admin pinned announcement'
+                      : `Pinned · ${pinnedMessage.username}`}
                   </div>
-                  <p className="text-slate-800 dark:text-slate-100 text-[11px] break-words leading-snug">
+                  <p className="mt-1 break-words text-sm font-semibold leading-relaxed text-slate-900 dark:text-slate-100">
                     {pinnedMessage.text}
                   </p>
                 </div>
@@ -986,10 +1001,10 @@ export function ChatSidebar({
                 <button
                   type="button"
                   onClick={() => void handleTogglePin(pinnedMessage.id, true)}
-                  className="p-1 rounded bg-white dark:bg-[#111113] border border-slate-300 dark:border-white/[0.1] text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white shrink-0 cursor-pointer"
+                  className="shrink-0 rounded-lg border border-amber-500/30 bg-white p-2 text-slate-600 shadow-sm hover:text-slate-900 dark:bg-[#111113] dark:text-slate-300 dark:hover:text-white cursor-pointer"
                   title="Unpin message"
                 >
-                  <PinOff className="w-3 h-3" />
+                  <PinOff className="h-4 w-4" />
                 </button>
               )}
             </div>
@@ -1653,12 +1668,12 @@ export function ChatSidebar({
               return (
                 <div
                   key={m.id}
-                  className={`group px-2.5 py-2 rounded-xl border transition-colors text-xs ${
+                  className={`group rounded-xl border transition-colors ${
                     isPinned
-                      ? 'bg-yellow-400/15 border-yellow-400/40'
+                      ? 'px-3 py-3 bg-yellow-400/20 border-amber-500/60 shadow-sm text-sm'
                       : isAdminChat
-                      ? 'bg-gradient-to-r from-yellow-400/12 to-red-500/8 border-yellow-400/35'
-                      : getUserBubbleTint(m.username)
+                      ? 'px-2.5 py-2 bg-gradient-to-r from-yellow-400/12 to-red-500/8 border-yellow-400/35 text-xs'
+                      : `px-2.5 py-2 text-xs ${getUserBubbleTint(m.username)}`
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -1683,7 +1698,13 @@ export function ChatSidebar({
                       </span>
                     </div>
                   </div>
-                  <p className="text-slate-800 dark:text-slate-100 mt-1 break-words leading-relaxed">{m.text}</p>
+                  <p
+                    className={`mt-1 break-words leading-relaxed text-slate-800 dark:text-slate-100 ${
+                      isPinned ? 'text-sm font-semibold' : ''
+                    }`}
+                  >
+                    {m.text}
+                  </p>
 
                   {sharedCashCode && (
                     <div className="mt-2 p-2.5 rounded-lg bg-gradient-to-r from-blue-600/12 to-yellow-400/10 border border-blue-500/35 flex items-center justify-between gap-2">

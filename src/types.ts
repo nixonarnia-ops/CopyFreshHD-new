@@ -18,7 +18,7 @@ export type ColorGameChoice = 'red' | 'green' | 'violet';
 export type GameHouseEdges = Partial<Record<GameType, number>>;
 export type KenoRisk = 'low' | 'medium' | 'high';
 export type TowerDifficulty = 'easy' | 'medium' | 'hard';
-export type KycStatus = 'unverified' | 'verified' | 'rejected';
+export type KycStatus = 'unverified' | 'pending' | 'verified' | 'rejected';
 
 export interface WalletBalances {
   USDT: number;
@@ -86,8 +86,10 @@ export interface ClientUser {
     status: KycStatus;
     fullName?: string;
     country?: string;
+    dateOfBirth?: string;
     documentType?: 'passport' | 'national_id' | 'drivers_license';
     documentNumberMasked?: string;
+    submittedAt?: number;
     verifiedAt?: number;
     rejectionReason?: string;
   };
@@ -560,6 +562,7 @@ export interface AdminUserRow {
     status: KycStatus;
     fullName?: string;
     country?: string;
+    dateOfBirth?: string;
     documentType?: string;
     documentNumberMasked?: string;
     submittedAt?: number;

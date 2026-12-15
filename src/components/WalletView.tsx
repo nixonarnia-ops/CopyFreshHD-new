@@ -42,7 +42,10 @@ interface WalletViewProps {
   siteSettings?: SiteSettings;
   depositCurrencies?: DepositCurrencyConfig[];
   selectedWallet?: WalletType;
+  cashierRequestId?: number;
+  handledCashierRequestId?: number;
   refreshTick?: number;
+  onCashierRequestHandled?: (requestId: number) => void;
   onSelectWallet?: (wallet: WalletType) => void;
   onUserUpdate: (u: ClientUser) => void;
   onDepositCurrenciesUpdated?: (currencies: DepositCurrencyConfig[]) => void;
@@ -54,7 +57,10 @@ export function WalletView({
   siteSettings,
   depositCurrencies = [],
   selectedWallet = 'main',
+  cashierRequestId = 0,
+  handledCashierRequestId = 0,
   refreshTick = 0,
+  onCashierRequestHandled,
   onSelectWallet,
   onUserUpdate,
   onDepositCurrenciesUpdated,
@@ -84,6 +90,17 @@ export function WalletView({
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [cashierOpen]);
+
+  useEffect(() => {
+    if (cashierRequestId <= handledCashierRequestId) return;
+    setWalletTab('deposit');
+    setCashierOpen(true);
+    onCashierRequestHandled?.(cashierRequestId);
+  }, [
+    cashierRequestId,
+    handledCashierRequestId,
+    onCashierRequestHandled,
+  ]);
 
   // Build enabled deposit currencies (always falling back to default USDT ERC20 & BEP20)
   const fallbackDefaults: DepositCurrencyConfig[] = [
@@ -235,7 +252,7 @@ export function WalletView({
     }
     let cancelled = false;
     QRCode.toDataURL(activeDepositAddress, {
-      width: 180,
+      width: 240,
       margin: 1,
       errorCorrectionLevel: 'M',
       color: { dark: '#0B0E14', light: '#FFFFFF' },
@@ -1368,7 +1385,7 @@ export function WalletView({
       {/* Deposit & Withdraw Operations */}
       {cashierOpen && (
         <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-sm animate-backdrop-fade sm:p-6"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/70 p-0 backdrop-blur-sm animate-backdrop-fade sm:p-5"
           onClick={(event) => {
             if (event.target === event.currentTarget) setCashierOpen(false);
           }}
@@ -1377,7 +1394,7 @@ export function WalletView({
             role="dialog"
             aria-modal="true"
             aria-labelledby="cashier-modal-title"
-            className="wallet-themed-surface animate-wallet-detail-in max-h-[92dvh] w-full max-w-6xl overflow-y-auto rounded-2xl border p-4 shadow-2xl sm:p-6"
+            className="wallet-themed-surface animate-wallet-detail-in h-dvh max-h-dvh w-full max-w-6xl overflow-y-auto border-0 p-4 shadow-2xl sm:h-auto sm:max-h-[92dvh] sm:rounded-2xl sm:border sm:p-6"
           >
             <div className="mb-5 flex items-start justify-between gap-4">
               <div>
@@ -1408,7 +1425,7 @@ export function WalletView({
               onClick={() => setWalletTab('deposit')}
               className={`flex-1 py-2.5 px-3 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer ${
                 walletTab === 'deposit'
-                  ? 'bg-blue-600 text-white shadow-xs'
+                  ? 'bg-[var(--wallet-accent)] text-stone-950 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
               }`}
             >
@@ -1420,7 +1437,7 @@ export function WalletView({
               onClick={() => setWalletTab('withdraw')}
               className={`flex-1 py-2.5 px-3 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer ${
                 walletTab === 'withdraw'
-                  ? 'bg-red-600 text-white shadow-xs'
+                  ? 'bg-rose-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
               }`}
             >
@@ -1450,7 +1467,7 @@ export function WalletView({
                           onClick={() => handleSelectDepositCurrency(cur)}
                           className={`py-2.5 px-2.5 rounded-lg border text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                             isSelected
-                              ? 'bg-blue-600/15 border-blue-500 text-blue-700 dark:text-blue-300'
+                              ? 'bg-[var(--wallet-accent-soft)] border-[var(--wallet-accent)] text-slate-900 dark:text-white'
                               : 'bg-slate-50 dark:bg-[#111113] border-slate-200 dark:border-white/[0.09] text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/20'
                           }`}
                         >
@@ -1471,7 +1488,7 @@ export function WalletView({
                         <img
                           src={depQrUrl}
                           alt={`${activeCurrency.symbol} ${activeCurrency.network} deposit QR code`}
-                          className="w-28 h-28 block"
+                          className="w-48 h-48 block"
                         />
                       </div>
                     )}

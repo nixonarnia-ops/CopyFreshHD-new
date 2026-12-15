@@ -946,14 +946,12 @@ export function RainView({
 
       {/* Ledger Type Switcher */}
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="inline-flex items-center gap-1 bg-white dark:bg-[#18171A] p-1 rounded-xl border border-slate-200 dark:border-amber-500/[0.14]">
+        <div className="rain-mode-switcher inline-flex items-center gap-1 rounded-xl p-1">
           <button
             type="button"
             onClick={() => setLedgerTab('wager')}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-              ledgerTab === 'wager'
-                ? 'bg-blue-600 text-white'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            className={`rain-mode-tab px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
+              ledgerTab === 'wager' ? 'is-active' : ''
             }`}
           >
             Wager Rain Listings ({currentWagerRainRound?.participants?.length ?? 0} live)
@@ -961,10 +959,8 @@ export function RainView({
           <button
             type="button"
             onClick={() => setLedgerTab('balance')}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-              ledgerTab === 'balance'
-                ? 'bg-yellow-400 text-slate-950'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            className={`rain-mode-tab px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
+              ledgerTab === 'balance' ? 'is-active' : ''
             }`}
           >
             Balance Rain Listings ({currentRainRound?.participants?.length ?? 0} live)
