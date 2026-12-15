@@ -641,7 +641,7 @@ export function ChatSidebar({
     : safeSupportMessages;
 
   const content = (
-    <aside className="flex flex-col h-full bg-[var(--valence-surface)] border-l border-[var(--wallet-border)] transition-colors duration-250">
+    <aside className="panel-animated-bg flex flex-col h-full bg-[var(--valence-surface)] border-l border-[var(--wallet-border)] transition-colors duration-250">
       {/* Header + Public / Support Tabs */}
       <div className="px-3.5 py-2.5 border-b border-[var(--wallet-border)] bg-[var(--valence-inset)]/70 flex items-center justify-between gap-2 shrink-0 transition-colors duration-250">
         <div className="flex items-center gap-1 bg-slate-100 dark:bg-[#18171A] p-1 rounded-lg border border-slate-200 dark:border-amber-500/[0.14] flex-1">

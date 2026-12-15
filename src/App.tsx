@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Bell, ExternalLink, LogOut, Megaphone, Menu, MessageSquare, Wallet, X } from 'lucide-react';
+import { AlertTriangle, Bell, ExternalLink, Gamepad2, LogOut, Megaphone, Menu, MessageSquare, Trophy, Wallet, X } from 'lucide-react';
 import { applyTheme, getStoredTheme, type ThemeMode } from './lib/theme';
 import { applyWalletTheme } from './lib/walletTheme';
 import {
@@ -1041,14 +1041,6 @@ export default function App() {
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => setMobileChatOpen(true)}
-              className="lg:hidden p-2 rounded-lg bg-stone-100 hover:bg-stone-200 dark:bg-[#1F1D22] border border-stone-200 dark:border-amber-500/[0.15] text-stone-700 dark:text-stone-200 cursor-pointer"
-              aria-label="Open player chatroom"
-            >
-              <MessageSquare className="w-4 h-4" />
-            </button>
           </div>
         </div>
 
@@ -1144,7 +1136,7 @@ export default function App() {
           onRequireAuth={() => setAuthModalOpen(true)}
         />
 
-        <main className="flex-1 min-w-0 p-3 sm:p-4 lg:p-5 max-w-[1440px] mx-auto w-full flex flex-col justify-between">
+        <main className="flex-1 min-w-0 p-3 sm:p-4 lg:p-5 pb-24 md:pb-10 max-w-[1440px] mx-auto w-full flex flex-col justify-between">
           <div>
             {siteSettings.maintenanceMode && (
               <div className="mb-4 rounded-xl border border-amber-500/50 bg-amber-500/10 px-4 py-3 flex items-start gap-3">
@@ -1378,6 +1370,68 @@ export default function App() {
           onToggleDesktop={() => setDesktopChatOpen((v) => !v)}
         />
       </div>
+
+      <nav
+      aria-label="Mobile navigation"
+      className="mobile-bottom-nav lg:hidden fixed bottom-[calc(env(safe-area-inset-bottom)+0.6rem)] left-3 right-3 z-40"
+      >
+      <div className="grid grid-cols-5 items-end h-[5.25rem] px-2">
+        <button
+          type="button"
+          onClick={() => setMobileSidebarOpen(true)}
+          aria-label="Open menu"
+          className="mobile-bottom-nav-item"
+        >
+          <Menu className="w-6 h-6" />
+          <span>Menu</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSection('home')}
+          aria-current={section === 'home' ? 'page' : undefined}
+          className={`mobile-bottom-nav-item ${section === 'home' ? 'is-active' : ''}`}
+        >
+          <Gamepad2 className="w-6 h-6" />
+          <span>Casino</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSection('wallet')}
+          aria-current={section === 'wallet' ? 'page' : undefined}
+          className={`mobile-wallet-tab ${section === 'wallet' ? 'is-active' : ''}`}
+        >
+          <img
+            src="/assets/aistudio/1797083378671_bf045f2e.jpg"
+            alt=""
+            draggable={false}
+            className="h-10 w-10 rounded-xl border border-white/40 object-cover shadow-md"
+          />
+          <span className="sr-only">Wallet</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setSection('home');
+            window.setTimeout(
+              () => document.getElementById('folder-sports-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+              0
+            );
+          }}
+          className="mobile-bottom-nav-item"
+        >
+          <Trophy className="w-6 h-6" />
+          <span>Sports</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileChatOpen(true)}
+          className="mobile-bottom-nav-item"
+        >
+          <MessageSquare className="w-6 h-6 fill-current" />
+          <span>Chat</span>
+        </button>
+      </div>
+      </nav>
 
       {rainToast && (
         <div className="fixed bottom-5 left-5 z-50 max-w-sm bg-white dark:bg-[#18171A] border border-amber-500/50 dark:border-amber-400/50 shadow-2xl rounded-xl p-4 flex items-start gap-3 animate-fade-up">

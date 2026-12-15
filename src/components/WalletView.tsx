@@ -253,18 +253,46 @@ export function WalletView({
 
   if (!user) {
     return (
-      <div className="wallet-themed-surface border rounded-xl p-10 text-center space-y-4">
-        <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
-          3 Separate USDT Wallets
-        </h2>
-        <p className="text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+      <div className="wallet-mobile-login wallet-themed-surface border rounded-2xl p-5 sm:p-8 space-y-5">
+        <div className="flex items-center gap-3">
+          <div className="wallet-theme-accent-icon w-12 h-12 rounded-2xl flex items-center justify-center">
+            <Wallet className="w-6 h-6" />
+          </div>
+          <div>
+            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-[var(--wallet-accent)]">
+              Your balance
+            </p>
+            <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
+              Wallet
+            </h2>
+          </div>
+        </div>
+        <p className="text-sm text-slate-600 dark:text-slate-400 max-w-md">
           Sign in to manage your Main Wallet (0x deposit wager), Rain Wallet, and Bonus Wallet
           independently on ERC20 and BEP20.
         </p>
+        <div className="grid grid-cols-3 gap-2">
+          {[
+            { label: 'Main', icon: Wallet, tone: 'text-amber-500' },
+            { label: 'Rain', icon: CloudRain, tone: 'text-sky-500' },
+            { label: 'Bonus', icon: Gift, tone: 'text-rose-500' },
+          ].map(({ label, icon: Icon, tone }) => (
+            <div
+              key={label}
+              className="min-w-0 rounded-xl border border-slate-200/80 bg-slate-50/80 p-3 dark:border-white/[0.08] dark:bg-[#111827]/70"
+            >
+              <Icon className={`mb-2 h-4 w-4 ${tone}`} />
+              <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                {label}
+              </div>
+              <div className="mt-1 font-mono text-sm text-slate-500 dark:text-slate-400">••••</div>
+            </div>
+          ))}
+        </div>
         <button
           type="button"
           onClick={onRequireAuth}
-          className="px-5 py-2.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold text-sm cursor-pointer"
+          className="wallet-theme-action w-full rounded-xl px-5 py-3 text-sm font-bold transition-[filter] hover:brightness-110"
         >
           Sign In to Open Wallet
         </button>
@@ -559,6 +587,8 @@ export function WalletView({
 
   const canTransferRain = rainUsdt > 0.0001 && rainWagerLeft <= 0.005;
   const canTransferBonus = bonusUsdt > 0.0001 && bonusWagerLeft <= 0.005;
+  const activeWalletBalance =
+    selectedWallet === 'rain' ? rainUsdt : selectedWallet === 'bonus' ? bonusUsdt : mainUsdt;
 
   const erc20Addr = resolveUserNetworkAddress('ERC20');
   const bep20Addr = resolveUserNetworkAddress('BEP20');
@@ -643,7 +673,7 @@ export function WalletView({
       {/* 1. Separate Dedicated Deposit Bar */}
       <section
         aria-label="Separate Deposit Bar"
-        className="wallet-themed-surface border rounded-2xl p-4 sm:p-5 shadow-sm"
+        className="wallet-mobile-overview wallet-themed-surface border rounded-2xl p-4 sm:p-5 shadow-sm"
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start sm:items-center gap-3.5 min-w-0">
@@ -673,11 +703,21 @@ export function WalletView({
                 </span>
               </div>
               <h1 className="font-display text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-                Instant Crypto Deposit &amp; Cashier
+                Wallet
               </h1>
+              <div className="wallet-overview-balance">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                  {WALLET_THEME_SPECS[selectedWallet].tag} balance
+                </span>
+                <div className="flex items-center gap-2">
+                  <span className="font-display text-3xl font-extrabold tracking-tight text-slate-950 dark:text-white">
+                    {formatUsd(activeWalletBalance)}
+                  </span>
+                  <ChevronDown className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+                </div>
+              </div>
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                Deposits credit directly to your Main Wallet (0x wager). Select any wallet below to
-                inspect inside details &amp; switch site UI theme.
+                Select a wallet below to view its balance and activity.
               </p>
             </div>
           </div>
@@ -760,7 +800,7 @@ export function WalletView({
       </section>
 
       {/* 2. 3 Clickable Currency Wallets (Smaller Wallet Icons + Bigger Smart Animated Balance Icon) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="wallet-card-grid grid grid-cols-1 lg:grid-cols-3 gap-4">
         {walletCards.map((card) => {
           const SmallIcon = card.icon;
           const isInspected = detailExpanded && activeDetailWallet === card.id;

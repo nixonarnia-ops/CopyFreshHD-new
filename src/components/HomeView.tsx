@@ -476,15 +476,23 @@ export function HomeView({
   return (
     <div className="space-y-8 pb-10 max-w-6xl mx-auto">
       {/* Minimal Brand Header */}
-      <section className="relative overflow-hidden rounded-2xl border border-stone-200 dark:border-amber-500/[0.16] bg-white dark:bg-[#18171A] p-6 sm:p-8 animate-fade-up">
+      <section className="home-hero relative overflow-hidden rounded-2xl border border-stone-200 dark:border-amber-500/[0.16] bg-white dark:bg-[#18171A] p-6 sm:p-8 animate-fade-up">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute top-0 left-0 right-0 h-[2px] valence-spectrum-bar"
         />
+        <div aria-hidden="true" className="home-hero-logo-glow">
+          <img
+            src="/assets/aistudio/1797083378671_bf045f2e.jpg"
+            alt=""
+            className="home-hero-logo-image"
+          />
+        </div>
+        <div aria-hidden="true" className="home-hero-aurora" />
 
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex items-start sm:items-center gap-4 sm:gap-5">
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden border border-stone-200 dark:border-amber-500/30 bg-[#161618] shrink-0 flex items-center justify-center">
+            <div className="home-main-logo w-24 h-24 sm:w-28 sm:h-28 lg:w-32 lg:h-32 rounded-[1.75rem] overflow-hidden border border-amber-400/35 dark:border-amber-400/45 bg-[#161618] shrink-0 flex items-center justify-center">
               {!heroImgFailed ? (
                 <img
                   src="/assets/aistudio/1797083378671_bf045f2e.jpg"
@@ -882,7 +890,7 @@ export function HomeView({
             <div className="flex items-center justify-between px-1 mb-2.5">
               <h2
                 id="folder-sports-heading"
-                className="font-display text-sm font-bold text-stone-900 dark:text-white"
+                className="scroll-mt-20 font-display text-sm font-bold text-stone-900 dark:text-white"
               >
                 3. Sports Book Zone
               </h2>
