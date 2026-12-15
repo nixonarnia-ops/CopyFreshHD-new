@@ -3,7 +3,7 @@ services:
     name: testpostgree-web
     runtime: node
     buildCommand: npm ci --include=dev --legacy-peer-deps && npm run build
-    preDeployCommand: if [ -n "$DATABASE_URL" ] || { [ -n "$SQL_HOST" ] && [ -n "$SQL_DB_NAME" ] && [ -n "$SQL_ADMIN_USER" ] && [ -n "$SQL_ADMIN_PASSWORD" ]; }; then npm run db:push; else echo "Skipping db:push: no database configuration"; fi
+    preDeployCommand: npm run db:push
     startCommand: npm start
     healthCheckPath: /
     envVars:
