@@ -1117,6 +1117,28 @@ html:not(.dark) [class~="bg-white/95"] {
   }
 }
 
+@keyframes wallet-switcher-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes wallet-switcher-out {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -5px, 0) scale(0.98);
+  }
+}
+
 .animate-balance-bump {
   animation: balance-bump 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -1167,6 +1189,17 @@ html:not(.dark) [class~="bg-white/95"] {
 
 .animate-wallet-detail-out {
   animation: wallet-detail-out 240ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.animate-wallet-switcher-in {
+  animation: wallet-switcher-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: top right;
+}
+
+.animate-wallet-switcher-out {
+  animation: wallet-switcher-out 160ms cubic-bezier(0.4, 0, 1, 1) both;
+  transform-origin: top right;
+  pointer-events: none;
 }
 
 .rain-mode-switcher {
@@ -1561,7 +1594,9 @@ html:not(.dark) [class~="bg-white/95"] {
   .animate-backdrop-fade,
   .animate-backdrop-fade-out,
   .animate-wallet-detail-in,
-  .animate-wallet-detail-out {
+  .animate-wallet-detail-out,
+  .animate-wallet-switcher-in,
+  .animate-wallet-switcher-out {
     animation: none !important;
     transition: none !important;
   }

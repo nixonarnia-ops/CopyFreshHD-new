@@ -1,7 +1,7 @@
-import { useId, useState } from 'react';
-import { ArrowDownToLine, Check, ChevronDown, CloudRain, Gift, Wallet } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { ArrowDownToLine, Check, ChevronDown } from 'lucide-react';
 import type { ClientUser, WalletType } from '../types';
-import { SmartBalanceIcon } from './SmartBalanceIcon';
+import { SmartBalanceIcon, WalletCurrencyMark } from './SmartBalanceIcon';
 
 interface TopWalletBarProps {
   user: ClientUser;
@@ -30,6 +30,9 @@ export function TopWalletBar({
   compact = false,
 }: TopWalletBarProps) {
   const [walletsOpen, setWalletsOpen] = useState(false);
+  const [walletSwitcherMounted, setWalletSwitcherMounted] = useState(false);
+  const [walletSwitcherClosing, setWalletSwitcherClosing] = useState(false);
+  const walletSwitcherCloseTimerRef = useRef<number | null>(null);
   const walletSwitcherId = useId();
   const mainBal = user.balances.USDT || 0;
   const rainBal = user.rainBalanceUsdt || 0;
@@ -49,13 +52,43 @@ export function TopWalletBar({
       ? Math.min(100, (Math.max(0, bonusTarget - bonusLeft) / bonusTarget) * 100)
       : 100;
 
+  useEffect(() => () => {
+    if (walletSwitcherCloseTimerRef.current !== null) {
+      window.clearTimeout(walletSwitcherCloseTimerRef.current);
+    }
+  }, []);
+
+  const closeWalletSwitcher = () => {
+    if (!walletsOpen || walletSwitcherClosing) return;
+    setWalletsOpen(false);
+    setWalletSwitcherClosing(true);
+    walletSwitcherCloseTimerRef.current = window.setTimeout(() => {
+      setWalletSwitcherMounted(false);
+      setWalletSwitcherClosing(false);
+      walletSwitcherCloseTimerRef.current = null;
+    }, 160);
+  };
+
+  const toggleWalletSwitcher = () => {
+    if (walletsOpen) {
+      closeWalletSwitcher();
+      return;
+    }
+    if (walletSwitcherCloseTimerRef.current !== null) {
+      window.clearTimeout(walletSwitcherCloseTimerRef.current);
+      walletSwitcherCloseTimerRef.current = null;
+    }
+    setWalletSwitcherClosing(false);
+    setWalletSwitcherMounted(true);
+    setWalletsOpen(true);
+  };
+
   const wallets: {
     id: WalletType;
     label: string;
     balance: number;
     progressPct: number;
     statusHint: string;
-    icon: typeof Wallet;
     activeClass: string;
     iconActiveClass: string;
     balActiveClass: string;
@@ -67,7 +100,6 @@ export function TopWalletBar({
       balance: mainBal,
       progressPct: 100,
       statusHint: '0x Wager',
-      icon: Wallet,
       activeClass:
         'bg-amber-500/15 dark:bg-amber-500/20 border-amber-500/65 text-amber-900 dark:text-amber-200 shadow-xs',
       iconActiveClass: 'text-amber-600 dark:text-amber-400',
@@ -81,7 +113,6 @@ export function TopWalletBar({
       balance: rainBal,
       progressPct: rainPct,
       statusHint: rainLeft > 0.005 ? `${rainPct.toFixed(0)}% Wager` : 'Unlocked',
-      icon: CloudRain,
       activeClass:
         'bg-sky-500/15 dark:bg-sky-500/20 border-sky-500/65 text-sky-900 dark:text-sky-200 shadow-xs',
       iconActiveClass: 'text-sky-600 dark:text-sky-400',
@@ -95,7 +126,6 @@ export function TopWalletBar({
       balance: bonusBal,
       progressPct: bonusPct,
       statusHint: bonusLeft > 0.005 ? `${bonusPct.toFixed(0)}% Wager` : 'Unlocked',
-      icon: Gift,
       activeClass:
         'bg-rose-500/15 dark:bg-rose-500/20 border-rose-500/65 text-rose-900 dark:text-rose-200 shadow-xs',
       iconActiveClass: 'text-rose-600 dark:text-rose-400',
@@ -113,24 +143,24 @@ export function TopWalletBar({
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={() => setWalletsOpen((open) => !open)}
+            onClick={toggleWalletSwitcher}
             aria-expanded={walletsOpen}
             aria-controls={walletSwitcherId}
             title="Choose active wallet"
-            className="flex items-center gap-2 min-w-0 cursor-pointer text-left"
+            className="flex min-h-12 items-center gap-2.5 min-w-0 cursor-pointer text-left"
           >
             <SmartBalanceIcon
               walletType={activeWalletObj.id}
               balance={activeWalletObj.balance}
               progressPct={activeWalletObj.progressPct}
-              size="md"
+              size="lg"
               active
             />
             <div className="min-w-0 leading-tight">
-              <div className="text-[10px] font-mono text-stone-500 dark:text-stone-400 truncate">
+              <div className="text-[11px] font-mono text-stone-500 dark:text-stone-400 truncate">
                 {activeWalletObj.label} Wallet · {activeWalletObj.statusHint}
               </div>
-              <div className="text-sm font-mono tabular-nums font-extrabold text-stone-900 dark:text-white truncate">
+              <div className="text-base font-mono tabular-nums font-extrabold text-stone-900 dark:text-white truncate">
                 {formatWalletUsd(activeWalletObj.balance)} USDT
               </div>
             </div>
@@ -152,15 +182,17 @@ export function TopWalletBar({
           </button>
         </div>
 
-        {walletsOpen && (
+        {walletSwitcherMounted && (
           <div
             id={walletSwitcherId}
-            className="absolute left-0 right-0 top-full z-50 mt-2 grid grid-cols-1 gap-1.5 rounded-xl border border-stone-200 bg-white p-2 shadow-xl dark:border-white/[0.1] dark:bg-[#18171A]"
+            aria-hidden={walletSwitcherClosing}
+            className={`absolute left-0 right-0 top-full z-50 mt-2 grid grid-cols-1 gap-1.5 rounded-xl border border-stone-200 bg-white p-2 shadow-xl dark:border-white/[0.1] dark:bg-[#18171A] ${
+              walletSwitcherClosing ? 'animate-wallet-switcher-out' : 'animate-wallet-switcher-in'
+            }`}
             role="group"
             aria-label="Select active playing wallet"
           >
             {wallets.map((w) => {
-              const Icon = w.icon;
               const isActive = selectedWallet === w.id;
               return (
                 <button
@@ -169,7 +201,7 @@ export function TopWalletBar({
                   aria-pressed={isActive}
                   onClick={() => {
                     onSelectWallet(w.id);
-                    setWalletsOpen(false);
+                    closeWalletSwitcher();
                   }}
                   title={`Switch to ${w.label} Wallet (${formatWalletUsd(w.balance)} USDT)`}
                   className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 min-w-0 transition-all cursor-pointer whitespace-nowrap ${
@@ -179,11 +211,7 @@ export function TopWalletBar({
                   }`}
                 >
                   <span className="inline-flex items-center gap-2 min-w-0">
-                    <Icon
-                      className={`w-4 h-4 shrink-0 ${
-                        isActive ? w.iconActiveClass : 'text-stone-500 dark:text-stone-400'
-                      }`}
-                    />
+                    <WalletCurrencyMark walletType={w.id} />
                     <span className="text-xs font-semibold truncate">{w.label} Wallet</span>
                   </span>
                   <span
@@ -207,26 +235,26 @@ export function TopWalletBar({
       {/* Bigger Smart Animated Active Balance Display */}
       <button
         type="button"
-        onClick={() => setWalletsOpen((open) => !open)}
+        onClick={toggleWalletSwitcher}
         aria-expanded={walletsOpen}
         aria-controls={walletSwitcherId}
         title={`Active: ${activeWalletObj.label} Wallet (${activeWalletObj.statusHint}) — Choose wallet`}
-        className="flex items-center gap-2.5 pl-1 pr-3 py-1 rounded-xl border border-stone-200/90 dark:border-white/[0.1] bg-white/95 dark:bg-[#141317]/95 hover:border-[var(--wallet-accent-strong)] transition-all cursor-pointer shrink-0 group shadow-xs"
+        className="flex min-h-12 items-center gap-3 pl-1.5 pr-3.5 py-1.5 rounded-xl border border-stone-200/90 dark:border-white/[0.1] bg-white/95 dark:bg-[#141317]/95 hover:border-[var(--wallet-accent-strong)] transition-all cursor-pointer shrink-0 group shadow-xs"
       >
         <SmartBalanceIcon
           walletType={activeWalletObj.id}
           balance={activeWalletObj.balance}
           progressPct={activeWalletObj.progressPct}
-          size="md"
+          size="lg"
           active
         />
         <div className="text-left leading-tight">
-          <div className="text-[10px] font-mono text-stone-500 dark:text-stone-400 flex items-center gap-1 whitespace-nowrap">
+          <div className="text-[11px] font-mono text-stone-500 dark:text-stone-400 flex items-center gap-1 whitespace-nowrap">
             <span>{activeWalletObj.label}</span>
             <span aria-hidden="true">·</span>
             <span className={activeWalletObj.iconActiveClass}>{activeWalletObj.statusHint}</span>
           </div>
-          <div className="text-sm font-mono tabular-nums font-extrabold text-stone-900 dark:text-white whitespace-nowrap">
+          <div className="text-base font-mono tabular-nums font-extrabold text-stone-900 dark:text-white whitespace-nowrap">
             {formatWalletUsd(activeWalletObj.balance)}
           </div>
         </div>
@@ -238,15 +266,17 @@ export function TopWalletBar({
         />
       </button>
 
-      {walletsOpen && (
+      {walletSwitcherMounted && (
         <div
           id={walletSwitcherId}
-          className="absolute right-0 top-full z-50 mt-2 w-72 rounded-xl border border-stone-200 bg-white p-2 shadow-xl dark:border-white/[0.1] dark:bg-[#18171A]"
+          aria-hidden={walletSwitcherClosing}
+          className={`absolute right-0 top-full z-50 mt-2 w-72 rounded-xl border border-stone-200 bg-white p-2 shadow-xl dark:border-white/[0.1] dark:bg-[#18171A] ${
+            walletSwitcherClosing ? 'animate-wallet-switcher-out' : 'animate-wallet-switcher-in'
+          }`}
           role="group"
           aria-label="Select active playing wallet"
         >
           {wallets.map((w) => {
-            const Icon = w.icon;
             const isActive = selectedWallet === w.id;
             return (
               <button
@@ -255,7 +285,7 @@ export function TopWalletBar({
                 aria-pressed={isActive}
                 onClick={() => {
                   onSelectWallet(w.id);
-                  setWalletsOpen(false);
+                  closeWalletSwitcher();
                 }}
                 title={`Use ${w.label} Wallet (${formatWalletUsd(w.balance)} USDT) — changes site UI theme`}
                 className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-all cursor-pointer ${
@@ -265,11 +295,7 @@ export function TopWalletBar({
                 }`}
               >
                 <span className="flex items-center gap-2">
-                  <Icon
-                    className={`w-4 h-4 shrink-0 ${
-                      isActive ? w.iconActiveClass : 'text-stone-500 dark:text-stone-400'
-                    }`}
-                  />
+                  <WalletCurrencyMark walletType={w.id} />
                   <span className="text-xs font-semibold">{w.label} Wallet</span>
                   {isActive && (
                     <Check
@@ -296,7 +322,7 @@ export function TopWalletBar({
         type="button"
         onClick={onOpenWallet}
         title="Open Separate Deposit & Cashier Bar"
-        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer shadow-sm transition-all hover:brightness-105 ${activeWalletObj.depositBtnClass}`}
+        className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer shadow-sm transition-all hover:brightness-105 ${activeWalletObj.depositBtnClass}`}
       >
         <ArrowDownToLine className="w-3.5 h-3.5 shrink-0" />
         <span>Deposit</span>

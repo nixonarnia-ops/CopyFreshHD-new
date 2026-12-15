@@ -34,7 +34,7 @@ import type {
   WalletType,
 } from '../types';
 import { CurrencyBadge, formatCryptoAmount, formatUsd, NetworkLabel } from './CryptoIcon';
-import { SmartBalanceIcon } from './SmartBalanceIcon';
+import { SmartBalanceIcon, WalletCurrencyMark } from './SmartBalanceIcon';
 
 const DEFAULT_FALLBACK_USDT_ADDRESS = '0x9b2ebB098CF9dD0Cf0C461Ed50145864D960550c';
 
@@ -318,15 +318,15 @@ export function WalletView({
         </p>
         <div className="grid grid-cols-3 gap-2">
           {[
-            { label: 'Main', icon: Wallet, tone: 'text-amber-500' },
-            { label: 'Rain', icon: CloudRain, tone: 'text-sky-500' },
-            { label: 'Bonus', icon: Gift, tone: 'text-rose-500' },
-          ].map(({ label, icon: Icon, tone }) => (
+            { id: 'main' as const, label: 'Main' },
+            { id: 'rain' as const, label: 'Rain' },
+            { id: 'bonus' as const, label: 'Bonus' },
+          ].map(({ id, label }) => (
             <div
               key={label}
               className="min-w-0 rounded-xl border border-slate-200/80 bg-slate-50/80 p-3 dark:border-white/[0.08] dark:bg-[#111827]/70"
             >
-              <Icon className={`mb-2 h-4 w-4 ${tone}`} />
+              <WalletCurrencyMark walletType={id} size="md" />
               <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                 {label}
               </div>
@@ -646,7 +646,6 @@ export function WalletView({
     progressPct: number;
     tag: string;
     themeLabel: string;
-    icon: typeof Wallet;
     cardBorderActive: string;
     labelText: string;
     balanceText: string;
@@ -661,7 +660,6 @@ export function WalletView({
       progressPct: 100,
       tag: '0x WAGER',
       themeLabel: WALLET_THEME_SPECS.main.tag,
-      icon: Wallet,
       cardBorderActive:
         'border-amber-500 ring-2 ring-amber-500/20 shadow-[0_12px_28px_-14px_rgba(245,158,11,0.5)]',
       labelText: 'text-amber-700 dark:text-amber-300',
@@ -677,7 +675,6 @@ export function WalletView({
       progressPct: rainPct,
       tag: rainWagerLeft > 0.005 ? `${rainPct.toFixed(0)}% WAGER` : 'UNLOCKED',
       themeLabel: WALLET_THEME_SPECS.rain.tag,
-      icon: CloudRain,
       cardBorderActive:
         'border-sky-500 ring-2 ring-sky-500/20 shadow-[0_12px_28px_-14px_rgba(14,165,233,0.5)]',
       labelText: 'text-sky-700 dark:text-sky-300',
@@ -696,7 +693,6 @@ export function WalletView({
       progressPct: bonusPct,
       tag: bonusWagerLeft > 0.005 ? `${bonusPct.toFixed(0)}% WAGER` : 'UNLOCKED',
       themeLabel: WALLET_THEME_SPECS.bonus.tag,
-      icon: Gift,
       cardBorderActive:
         'border-rose-500 ring-2 ring-rose-500/20 shadow-[0_12px_28px_-14px_rgba(244,63,94,0.5)]',
       labelText: 'text-rose-700 dark:text-rose-300',
@@ -847,7 +843,6 @@ export function WalletView({
       {/* 2. 3 Clickable Currency Wallets (Smaller Wallet Icons + Bigger Smart Animated Balance Icon) */}
       <div className="wallet-card-grid grid grid-cols-1 lg:grid-cols-3 gap-4">
         {walletCards.map((card) => {
-          const SmallIcon = card.icon;
           const isInspected = detailExpanded && activeDetailWallet === card.id;
           const isThemeActive = selectedWallet === card.id;
 
@@ -870,7 +865,7 @@ export function WalletView({
                 <span
                   className={`inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-tight ${card.labelText}`}
                 >
-                  <SmallIcon className="w-3.5 h-3.5 shrink-0" />
+                  <WalletCurrencyMark walletType={card.id} />
                   <span>{card.title}</span>
                 </span>
                 <span
@@ -944,7 +939,7 @@ export function WalletView({
                   <span
                     className={`inline-flex items-center gap-1 text-xs font-mono font-bold uppercase ${activeDetailCard.labelText}`}
                   >
-                    <activeDetailCard.icon className="w-3.5 h-3.5 shrink-0" />
+                    <WalletCurrencyMark walletType={activeDetailWallet} />
                     <span>{activeDetailCard.title} · Inside Details</span>
                   </span>
                   <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-[var(--wallet-accent-soft)] border border-[var(--wallet-border)] text-[var(--wallet-accent)]">
@@ -962,7 +957,6 @@ export function WalletView({
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               {walletCards.map((tabCard) => {
-                const TabIcon = tabCard.icon;
                 const active = activeDetailWallet === tabCard.id;
                 return (
                   <button
@@ -978,7 +972,7 @@ export function WalletView({
                         : 'bg-slate-50 dark:bg-[#111113] border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    <TabIcon className="w-3 h-3 shrink-0" />
+                    <WalletCurrencyMark walletType={tabCard.id} />
                     <span>{tabCard.title.replace(' Wallet', '')}</span>
                   </button>
                 );
