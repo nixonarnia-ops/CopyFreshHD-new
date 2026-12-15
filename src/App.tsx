@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Bell, ExternalLink, LogOut, Megaphone, Menu, MessageSquare, Wallet, X } from 'lucide-react';
 import { applyTheme, getStoredTheme, type ThemeMode } from './lib/theme';
+import { applyWalletTheme } from './lib/walletTheme';
 import {
   apiRequest,
   getSessionToken,
@@ -172,6 +173,10 @@ export default function App() {
 
   const [userNotifications, setUserNotifications] = useState<TxNotification[]>([]);
   const [adminAlerts, setAdminAlerts] = useState<AdminTxRequestAlert[]>([]);
+
+  useEffect(() => {
+    applyWalletTheme(selectedWallet, theme);
+  }, [selectedWallet, theme]);
 
   const [rainToast, setRainToast] = useState<{
     roundId: string;
@@ -1229,6 +1234,8 @@ export default function App() {
                 user={user}
                 siteSettings={siteSettings}
                 depositCurrencies={depositCurrencies}
+                selectedWallet={selectedWallet}
+                onSelectWallet={setSelectedWallet}
                 refreshTick={walletRefreshTick}
                 onUserUpdate={handleUserUpdate}
                 onDepositCurrenciesUpdated={setDepositCurrencies}

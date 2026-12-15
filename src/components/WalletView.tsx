@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   ArrowDownToLine,
@@ -20,6 +20,7 @@ import {
   Ticket,
   Upload,
   Wallet,
+  X,
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { WALLET_THEME_SPECS } from '../lib/walletTheme';
@@ -64,11 +65,25 @@ export function WalletView({
   const [detailExpanded, setDetailExpanded] = useState(true);
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const cashierPanelRef = useRef<HTMLDivElement | null>(null);
+  const [cashierOpen, setCashierOpen] = useState(false);
 
   useEffect(() => {
     setActiveDetailWallet(selectedWallet);
   }, [selectedWallet]);
+
+  useEffect(() => {
+    if (!cashierOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setCashierOpen(false);
+    };
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [cashierOpen]);
 
   // Build enabled deposit currencies (always falling back to default USDT ERC20 & BEP20)
   const fallbackDefaults: DepositCurrencyConfig[] = [
@@ -289,9 +304,7 @@ export function WalletView({
     if (cur) {
       handleSelectDepositCurrency(cur);
     }
-    requestAnimationFrame(() => {
-      cashierPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
+    setCashierOpen(true);
   };
 
   const handleWalletCardClick = (walletId: WalletType) => {
@@ -758,7 +771,9 @@ export function WalletView({
               key={card.id}
               type="button"
               onClick={() => handleWalletCardClick(card.id)}
+              aria-pressed={isThemeActive}
               aria-expanded={isInspected}
+              title={`Activate ${card.title} theme and view wallet details`}
               className={`text-left wallet-themed-surface border rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3.5 transition-all duration-200 cursor-pointer valence-card-hover ${
                 isInspected || isThemeActive
                   ? card.cardBorderActive
@@ -1311,7 +1326,41 @@ export function WalletView({
       </div>
 
       {/* Deposit & Withdraw Operations */}
-      <div ref={cashierPanelRef} className="grid grid-cols-1 xl:grid-cols-2 gap-6 scroll-mt-20">
+      {cashierOpen && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-sm animate-backdrop-fade sm:p-6"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setCashierOpen(false);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cashier-modal-title"
+            className="wallet-themed-surface animate-wallet-detail-in max-h-[92dvh] w-full max-w-6xl overflow-y-auto rounded-2xl border p-4 shadow-2xl sm:p-6"
+          >
+            <div className="mb-5 flex items-start justify-between gap-4">
+              <div>
+                <h2
+                  id="cashier-modal-title"
+                  className="font-display text-lg font-bold text-slate-900 dark:text-white sm:text-xl"
+                >
+                  Deposit &amp; withdraw
+                </h2>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                  Scan the deposit QR code or submit a withdrawal request.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCashierOpen(false)}
+                aria-label="Close deposit and withdraw"
+                className="rounded-lg border border-slate-200 p-2 text-slate-600 transition-colors hover:bg-slate-100 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/[0.08]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <div className="wallet-themed-surface border rounded-xl p-5 space-y-5">
           <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-[#111113] p-1 rounded-lg border border-slate-200 dark:border-white/[0.09]">
             <button
@@ -1763,7 +1812,10 @@ export function WalletView({
             </div>
           )}
         </div>
-      </div>
+            </div>
+          </section>
+        </div>
+      )}
 
       {/* Improved Wallet Transaction Ledger */}
       <div className="wallet-themed-surface border rounded-xl overflow-hidden">
