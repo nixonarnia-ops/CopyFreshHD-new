@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Bell, ExternalLink, Gamepad2, LogOut, Megaphone, Menu, MessageSquare, Swords, Trophy, User, Wallet, X } from 'lucide-react';
+import { AlertTriangle, BarChart3, Bell, ChevronDown, ExternalLink, Gamepad2, LogOut, Megaphone, Menu, MessageSquare, Moon, Settings, ShieldCheck, Sun, Swords, Trophy, User, Wallet, X } from 'lucide-react';
 import { applyTheme, getStoredTheme, type ThemeMode } from './lib/theme';
 import { applyWalletTheme } from './lib/walletTheme';
 import {
@@ -138,6 +138,7 @@ export default function App() {
   );
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [mobileQuickMenuOpen, setMobileQuickMenuOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => applyTheme(getStoredTheme()));
   const [user, setUser] = useState<ClientUser | null>(null);
   const [rainConfig, setRainConfig] = useState<RainConfig>(DEFAULT_RAIN_CONFIG);
@@ -201,6 +202,18 @@ export default function App() {
   const currentRainRoundRef = useRef<RainRound | null>(null);
   const currentWagerRainRoundRef = useRef<RainRound | null>(null);
   const hasWsConnectedOnceRef = useRef<boolean>(false);
+  const profileMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !profileMenuRef.current?.contains(event.target)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [profileMenuOpen]);
 
   useEffect(() => {
     userRef.current = user;
@@ -971,10 +984,15 @@ export default function App() {
               className="flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer group"
             >
               <span className="w-8 h-8 rounded-xl bg-[#19191B] border border-amber-400/50 flex items-center justify-center shadow-[0_0_16px_-4px_rgba(245,158,11,0.45)] transition-transform duration-200 group-hover:scale-105 relative overflow-hidden shrink-0">
-                <img
-                  src="/assets/aistudio/1797083378671_bf045f2e.jpg"
-                  alt={`${siteSettings.siteName || 'HourDrop'} logo`}
-                  className="w-full h-full object-cover scale-[1.12]"
+                <video
+                  src="/assets/startup-animation.mp4"
+                  poster="/assets/aistudio/1797083378671_bf045f2e.jpg"
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  aria-label={`${siteSettings.siteName || 'HourDrop'} animated logo`}
+                  className="w-full h-full object-cover"
                 />
               </span>
               <span className="font-display text-lg sm:text-xl font-extrabold tracking-tight bg-gradient-to-r from-red-600 via-amber-600 to-orange-500 dark:from-red-400 dark:via-amber-300 dark:to-orange-400 bg-clip-text text-transparent">
@@ -1025,20 +1043,83 @@ export default function App() {
                   onGoToWallet={() => setSection('wallet')}
                   onGoToAdmin={() => setSection('admin')}
                 />
-                <button
-                  type="button"
-                  onClick={() => setSection('profile')}
-                  className="inline-flex items-center gap-2 px-2 sm:px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 dark:bg-[#1F1D22] dark:hover:bg-[#28252C] border border-stone-200 dark:border-amber-500/[0.15] text-xs font-medium text-stone-800 dark:text-stone-200 whitespace-nowrap shrink-0 cursor-pointer"
-                  title="Open Profile & Avatar settings"
-                >
-                  <PlayerAvatar
-                    username={user.username}
-                    avatarUrl={user.avatarUrl}
-                    size="xs"
-                    isAdmin={user.isAdmin}
-                  />
-                  <span className="hidden sm:inline max-w-[96px] truncate">{user.username}</span>
-                </button>
+                <div className="relative" ref={profileMenuRef}>
+                  <button
+                    type="button"
+                    onClick={() => setProfileMenuOpen((open) => !open)}
+                    className="inline-flex items-center gap-2 px-2 sm:px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 dark:bg-[#1F1D22] dark:hover:bg-[#28252C] border border-stone-200 dark:border-amber-500/[0.15] text-xs font-medium text-stone-800 dark:text-stone-200 whitespace-nowrap shrink-0 cursor-pointer"
+                    title="Open profile menu"
+                    aria-label="Open profile menu"
+                    aria-expanded={profileMenuOpen}
+                    aria-haspopup="menu"
+                  >
+                    <PlayerAvatar
+                      username={user.username}
+                      avatarUrl={user.avatarUrl}
+                      size="xs"
+                      isAdmin={user.isAdmin}
+                    />
+                    <span className="hidden sm:inline max-w-[96px] truncate">{user.username}</span>
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  </button>
+                  {profileMenuOpen && (
+                    <div
+                      role="menu"
+                      aria-label="Profile shortcuts"
+                      className="absolute right-0 top-full mt-2 w-52 rounded-xl border border-stone-200 dark:border-amber-500/20 bg-white dark:bg-[#18171A] p-1.5 shadow-xl z-50 animate-fade-up"
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => { setSection('wallet'); setProfileMenuOpen(false); }}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-[#28252C]"
+                      >
+                        <Wallet className="w-4 h-4 text-amber-500" /> Wallet
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => { setSection('profile'); setProfileMenuOpen(false); }}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-[#28252C]"
+                      >
+                        <Settings className="w-4 h-4 text-sky-500" /> Settings
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleToggleTheme}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-[#28252C]"
+                      >
+                        {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-500" /> : <Moon className="w-4 h-4 text-indigo-500" />}
+                        {theme === 'dark' ? 'Light theme' : 'Dark theme'}
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setSection('profile');
+                          setProfileMenuOpen(false);
+                          window.setTimeout(() => document.getElementById('identity-verification')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-[#28252C]"
+                      >
+                        <ShieldCheck className="w-4 h-4 text-emerald-500" /> Verification
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setSection('profile');
+                          setProfileMenuOpen(false);
+                          window.setTimeout(() => document.getElementById('account-statistics')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-[#28252C]"
+                      >
+                        <BarChart3 className="w-4 h-4 text-cyan-500" /> Statistics
+                      </button>
+                    </div>
+                  )}
+                </div>
                 {!user.isAdmin && (
                   <button
                     type="button"
@@ -1470,9 +1551,14 @@ export default function App() {
             aria-current={section === 'wallet' ? 'page' : undefined}
             className={`mobile-wallet-tab ${section === 'wallet' ? 'is-active' : ''}`}
           >
-            <img
-              src="/assets/aistudio/1797083378671_bf045f2e.jpg"
-              alt=""
+            <video
+              src="/assets/startup-animation.mp4"
+              poster="/assets/aistudio/1797083378671_bf045f2e.jpg"
+              autoPlay
+              muted
+              loop
+              playsInline
+              aria-hidden="true"
               draggable={false}
               className="mobile-wallet-logo h-10 w-10 rounded-xl object-cover"
             />
