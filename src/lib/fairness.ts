@@ -182,6 +182,18 @@ export async function verifyBetInBrowser(params: {
       gridRows[row] = [0, 1, 2].map((c) => SANDS_SYMBOLS[cols[c][row]].name).join(' | ');
     }
     computedOutcome = `3×3 Grid (Normal spin): R1 [${gridRows[0]}] · R2 [${gridRows[1]}] · R3 [${gridRows[2]}]`;
+  } else if (params.game === 'ludo') {
+    const rollCount = Math.min(20, Math.max(1, Math.floor(params.nonce) || 6));
+    const rolls: number[] = [];
+    for (let idx = 0; idx < rollCount; idx++) {
+      const bytes = await hmacSha256Bytes(
+        params.serverSeed,
+        `${params.clientSeed}:${idx}:ludo`
+      );
+      const floatVal = readUInt32BE(bytes, 0) / 0x100000000;
+      rolls.push(Math.min(6, Math.max(1, Math.floor(floatVal * 6) + 1)));
+    }
+    computedOutcome = `Ludo Dice Sequence (first ${rolls.length} rolls): [${rolls.join(', ')}]`;
   }
 
   return {

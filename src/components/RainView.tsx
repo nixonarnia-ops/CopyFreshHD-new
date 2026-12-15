@@ -158,6 +158,9 @@ export function RainView({
     try {
       const res = await apiRequest<{
         rainType: 'balance' | 'wager';
+        joinedAsBot?: boolean;
+        bot?: { id: string; username: string; avatarUrl?: string };
+        participantsCount?: number;
         joined: { estimatedUsd: number; estimatedCrypto: number; currency: string };
         user: ClientUser;
         currentRainRound?: RainRound;
@@ -176,23 +179,35 @@ export function RainView({
         onRoundUpdate(res.currentRainRound);
         setLedgerTab('balance');
       }
-      if (onRainJoined && round) {
-        onRainJoined({
-          roundId: round.roundId,
-          rainType: targetType,
-          estimatedUsd: res.joined.estimatedUsd,
-          estimatedCrypto: res.joined.estimatedCrypto,
-          currency: res.joined.currency,
+      if (res.joinedAsBot && res.bot) {
+        const joinCount = res.participantsCount ?? round?.participants?.length ?? 1;
+        setFeedback({
+          ok: true,
+          msg: `Joined ${targetType === 'wager' ? 'Wager Rain' : 'Balance Rain'} (${
+            round?.roundId || ''
+          }) as @${res.bot.username} (${joinCount} total joiner${
+            joinCount === 1 ? '' : 's'
+          }). Click Join again to add another random bot.`,
+        });
+      } else {
+        if (onRainJoined && round) {
+          onRainJoined({
+            roundId: round.roundId,
+            rainType: targetType,
+            estimatedUsd: res.joined.estimatedUsd,
+            estimatedCrypto: res.joined.estimatedCrypto,
+            currency: res.joined.currency,
+          });
+        }
+        setFeedback({
+          ok: true,
+          msg: `You joined ${targetType === 'wager' ? 'Wager Rain' : 'Balance Rain'} (${
+            round?.roundId || ''
+          })! Estimated payout of ${formatUsd(res.joined.estimatedUsd)} (${res.joined.estimatedCrypto} ${
+            res.joined.currency
+          }) will credit to your Rain Wallet when the timer ends.`,
         });
       }
-      setFeedback({
-        ok: true,
-        msg: `You joined ${targetType === 'wager' ? 'Wager Rain' : 'Balance Rain'} (${
-          round?.roundId || ''
-        })! Estimated payout of ${formatUsd(res.joined.estimatedUsd)} (${res.joined.estimatedCrypto} ${
-          res.joined.currency
-        }) will credit to your Rain Wallet when the timer ends.`,
-      });
     } catch (err) {
       setFeedback({
         ok: false,
@@ -285,21 +300,35 @@ export function RainView({
             )}
             <span
               className={`px-2.5 py-1 rounded-lg border ${
-                user.joinedThisRound
+                user.isAdmin || user.joinedThisRound
                   ? 'bg-yellow-500/15 border-yellow-400/45 text-yellow-700 dark:text-yellow-300'
                   : 'bg-white dark:bg-[#18171A] border-slate-200 dark:border-amber-500/[0.14] text-slate-600 dark:text-slate-400'
               }`}
             >
-              Balance Rain: {user.joinedThisRound ? 'Joined ✓' : user.rainEligible ? 'Eligible' : 'Locked'}
+              Balance Rain:{' '}
+              {user.isAdmin
+                ? 'Bot Join Mode'
+                : user.joinedThisRound
+                ? 'Joined ✓'
+                : user.rainEligible
+                ? 'Eligible'
+                : 'Locked'}
             </span>
             <span
               className={`px-2.5 py-1 rounded-lg border ${
-                user.joinedWagerRound
+                user.isAdmin || user.joinedWagerRound
                   ? 'bg-blue-500/15 border-blue-500/45 text-blue-700 dark:text-blue-300'
                   : 'bg-white dark:bg-[#18171A] border-slate-200 dark:border-amber-500/[0.14] text-slate-600 dark:text-slate-400'
               }`}
             >
-              Wager Rain: {user.joinedWagerRound ? 'Joined ✓' : user.wagerRainEligible ? 'Eligible' : 'Locked'}
+              Wager Rain:{' '}
+              {user.isAdmin
+                ? 'Bot Join Mode'
+                : user.joinedWagerRound
+                ? 'Joined ✓'
+                : user.wagerRainEligible
+                ? 'Eligible'
+                : 'Locked'}
             </span>
           </div>
         )}
@@ -393,7 +422,14 @@ export function RainView({
 
           <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-1.5 text-xs">
-              {user?.rainEligible ? (
+              {user?.isAdmin ? (
+                <>
+                  <CheckCircle2 className="w-4 h-4 text-yellow-600 dark:text-yellow-400 shrink-0" />
+                  <span className="text-yellow-700 dark:text-yellow-300 font-medium">
+                    {isLive ? 'Admin Bot Join Ready' : 'Waiting for Next Round'}
+                  </span>
+                </>
+              ) : user?.rainEligible ? (
                 <>
                   <CheckCircle2 className="w-4 h-4 text-yellow-600 dark:text-yellow-400 shrink-0" />
                   <span className="text-yellow-700 dark:text-yellow-300 font-medium">
@@ -411,7 +447,16 @@ export function RainView({
             </div>
 
             <div className="w-full sm:w-auto">
-              {!inJoinWindow ? (
+              {user?.isAdmin && isLive ? (
+                <button
+                  type="button"
+                  disabled={claimingType !== null}
+                  onClick={() => void handleJoinRain('balance')}
+                  className="w-full sm:w-auto py-2.5 px-5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-semibold text-xs transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                >
+                  {claimingType === 'balance' ? 'Joining Bot...' : 'Join as Random Bot'}
+                </button>
+              ) : !inJoinWindow ? (
                 <div className="py-2 px-4 rounded-lg bg-slate-100 dark:bg-[#111113] border border-slate-200 dark:border-amber-500/[0.14] text-slate-700 dark:text-slate-300 font-mono text-xs text-center">
                   {isLive
                     ? `Opens in ${formatTimer(msUntilJoinOpens)} (last ${effectiveJoinMins}m)`
@@ -555,7 +600,16 @@ export function RainView({
 
           <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-1.5 text-xs">
-              {user?.wagerRainEligible ? (
+              {user?.isAdmin ? (
+                <>
+                  <CheckCircle2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                  <span className="text-blue-700 dark:text-blue-300 font-medium">
+                    {isWagerLive && rainConfig.wagerRainEnabled
+                      ? 'Admin Bot Join Ready'
+                      : 'Paused / Waiting'}
+                  </span>
+                </>
+              ) : user?.wagerRainEligible ? (
                 <>
                   <CheckCircle2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
                   <span className="text-blue-700 dark:text-blue-300 font-medium">
@@ -579,6 +633,15 @@ export function RainView({
                 <div className="py-2 px-4 rounded-lg bg-slate-100 dark:bg-[#111113] border border-slate-200 dark:border-amber-500/[0.14] text-slate-500 dark:text-slate-400 font-mono text-xs text-center">
                   Paused by Admin
                 </div>
+              ) : user?.isAdmin && isWagerLive ? (
+                <button
+                  type="button"
+                  disabled={claimingType !== null}
+                  onClick={() => void handleJoinRain('wager')}
+                  className="w-full sm:w-auto py-2.5 px-5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                >
+                  {claimingType === 'wager' ? 'Joining Bot...' : 'Join as Random Bot'}
+                </button>
               ) : !inWagerJoinWindow ? (
                 <div className="py-2 px-4 rounded-lg bg-slate-100 dark:bg-[#111113] border border-slate-200 dark:border-amber-500/[0.14] text-slate-700 dark:text-slate-300 font-mono text-xs text-center">
                   {isWagerLive

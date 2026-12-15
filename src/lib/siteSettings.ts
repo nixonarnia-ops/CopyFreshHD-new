@@ -54,4 +54,5 @@ export const ALL_GAME_LABELS: Record<GameType, string> = {
   slide: 'Slide',
   color_game: 'Color Game',
   sands_of_amun: 'Sands of Amun',
+  ludo: 'PvP Ludo',
 };

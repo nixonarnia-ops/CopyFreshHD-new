@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
   Spade,
   Sun,
+  Swords,
   TrendingUp,
   Volume2,
   VolumeX,
@@ -22,9 +23,11 @@ import {
 import { soundFX } from '../../lib/sound';
 import type {
   BetRecord,
+  ClientLudoMatch,
   ClientUser,
   GameHouseEdges,
   GameType,
+  LudoLobbySummary,
   RainConfig,
   SiteSettings,
   WalletType,
@@ -41,6 +44,7 @@ import { CrashGame } from './CrashGame';
 import { SlideGame } from './SlideGame';
 import { ColorGame } from './ColorGame';
 import { SandsOfAmunGame } from './SandsOfAmunGame';
+import { LudoGame } from './LudoGame';
 
 const DEFAULT_GAME_HOUSE_EDGES: Record<GameType, number> = {
   mines: 1,
@@ -54,6 +58,7 @@ const DEFAULT_GAME_HOUSE_EDGES: Record<GameType, number> = {
   slide: 1,
   color_game: 1,
   sands_of_amun: 1,
+  ludo: 2,
 };
 
 const GAME_META: Record<
@@ -115,6 +120,11 @@ const GAME_META: Record<
     icon: Sun,
     iconBg: 'bg-gradient-to-br from-amber-400 via-yellow-500 to-orange-600 text-stone-950',
   },
+  ludo: {
+    label: 'PvP Ludo',
+    icon: Swords,
+    iconBg: 'bg-gradient-to-br from-cyan-500 to-emerald-500 text-stone-950',
+  },
 };
 
 interface GameWindowProps {
@@ -124,8 +134,11 @@ interface GameWindowProps {
   rates: RainConfig['rates'];
   gameHouseEdges?: GameHouseEdges;
   walletType: WalletType;
+  ludoLobbies?: LudoLobbySummary[];
+  latestLudoMatch?: ClientLudoMatch | null;
   disableEscapeClose?: boolean;
   onWalletTypeChange: (w: WalletType) => void;
+  onLobbiesUpdated?: (lobbies: LudoLobbySummary[]) => void;
   onUserUpdate: (u: ClientUser) => void;
   onBetCompleted: (b: BetRecord) => void;
   onRequireAuth: () => void;
@@ -139,8 +152,11 @@ export function GameWindow({
   rates,
   gameHouseEdges,
   walletType,
+  ludoLobbies = [],
+  latestLudoMatch = null,
   disableEscapeClose = false,
   onWalletTypeChange,
+  onLobbiesUpdated,
   onUserUpdate,
   onBetCompleted,
   onRequireAuth,
@@ -430,6 +446,20 @@ export function GameWindow({
                 houseEdge={edge}
                 walletType={walletType}
                 onWalletTypeChange={onWalletTypeChange}
+                onUserUpdate={onUserUpdate}
+                onBetCompleted={onBetCompleted}
+                onRequireAuth={onRequireAuth}
+              />
+            )}
+            {game === 'ludo' && (
+              <LudoGame
+                user={user}
+                houseEdge={edge}
+                walletType={walletType}
+                ludoLobbies={ludoLobbies}
+                latestLudoMatch={latestLudoMatch}
+                onWalletTypeChange={onWalletTypeChange}
+                onLobbiesUpdated={onLobbiesUpdated || (() => undefined)}
                 onUserUpdate={onUserUpdate}
                 onBetCompleted={onBetCompleted}
                 onRequireAuth={onRequireAuth}

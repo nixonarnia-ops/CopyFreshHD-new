@@ -33,6 +33,7 @@ import type {
   BotUserRecord,
   ChatMessage,
   CoinDropRecord,
+  LudoMatch,
   RainParticipant,
   RainRound,
   TriviaDropRecord,
@@ -40,6 +41,11 @@ import type {
   WagerRaceRecord,
   WagerRaceWinner,
 } from './types.ts';
+import {
+  listLudoLobbySummaries,
+  reconcileLudoMatchesTick,
+  sanitizeLudoMatchForClient,
+} from './ludoEngine.ts';
 
 interface ConnectedClient {
   ws: WebSocket;
@@ -167,6 +173,14 @@ export function getWagerRaceSummaries() {
 
 export function broadcastWagerRaces() {
   broadcastEvent('wager_race:updated', getWagerRaceSummaries());
+}
+
+export function broadcastLudoLobbies() {
+  broadcastEvent('ludo:lobbies', listLudoLobbySummaries());
+}
+
+export function broadcastLudoMatch(match: LudoMatch) {
+  broadcastEvent('ludo:match', sanitizeLudoMatchForClient(match));
 }
 
 export function broadcastProfileUpdated(userId: string, username: string, avatarUrl?: string) {
@@ -1057,6 +1071,129 @@ export function joinWagerRainForBot(bot: BotUserRecord, round: RainRound): RainP
   };
   round.participants.push(participant);
   return participant;
+}
+
+function pickRandomUnjoinedBot(round: RainRound): BotUserRecord {
+  const allBots = Object.values(store.bots || {});
+  if (allBots.length === 0) {
+    throw new Error('No existing bot users available. Create bots in Admin Console first.');
+  }
+  const joinedIds = new Set((round.participants || []).map((p) => p.userId));
+  const unjoined = allBots.filter((b) => !joinedIds.has(b.id));
+  if (unjoined.length === 0) {
+    throw new Error('All existing bots have already joined this round.');
+  }
+  const rainPreferred = unjoined.filter((b) => b.rainEnabled);
+  const pool = rainPreferred.length > 0 ? rainPreferred : unjoined;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+export function joinRainAsRandomBotForAdmin(rainType: 'balance' | 'wager') {
+  const now = Date.now();
+  if (rainType === 'wager') {
+    const round = store.currentWagerRainRound;
+    if (!round || round.status !== 'LIVE' || now > round.endsAt) {
+      throw new Error('No live wager rain round is currently open to join.');
+    }
+    if (!Array.isArray(round.participants)) {
+      round.participants = [];
+    }
+    const bot = pickRandomUnjoinedBot(round);
+    const participant = joinWagerRainForBot(bot, round);
+    bot.lastClaimedRoundId = round.roundId;
+
+    const potUsd = Math.max(0.01, Number(round.wagerPotUsd ?? store.rainConfig.wagerRainPotUsd ?? 5));
+    const estimatedUsd = roundCrypto('USDT', potUsd / Math.max(1, round.participants.length));
+    saveNow();
+
+    broadcastChatMessage({
+      id: `msg-${crypto.randomUUID()}`,
+      userId: 'rainbot',
+      username: 'Rainbot',
+      type: 'rainbot_claim',
+      text: `${bot.username} joined Wager Rain ${round.roundId}! (Qual. Wager: $${(participant.wagerUsdAtJoin ?? 0).toFixed(2)} · Est. Equal Share: $${estimatedUsd.toFixed(4)} USDT)`,
+      meta: {
+        roundId: round.roundId,
+        rainType: 'wager',
+        userId: bot.id,
+        username: bot.username,
+        isBot: true,
+        estimatedUsd,
+        estimatedCrypto: estimatedUsd,
+        currency: 'USDT',
+      },
+      createdAt: now,
+    });
+
+    if (isDbLoaded()) {
+      void upsertBotDb(bot).catch((err) => console.error('[DB] admin bot wager rain failed:', err));
+      void upsertRainRoundDb(round).catch((err) =>
+        console.error('[DB] admin wager rain round upsert failed:', err)
+      );
+    }
+    broadcastRainState();
+
+    return {
+      bot: {
+        id: bot.id,
+        username: bot.username,
+        avatarUrl: bot.avatarUrl,
+      },
+      participant,
+      estimatedUsd,
+      estimatedCrypto: estimatedUsd,
+      currency: 'USDT' as const,
+      participantsCount: round.participants.length,
+    };
+  }
+
+  const round = store.currentRainRound;
+  if (!round || round.status !== 'LIVE' || now > round.endsAt) {
+    throw new Error('No live rain round is currently open to join.');
+  }
+  if (!Array.isArray(round.participants)) {
+    round.participants = [];
+  }
+  const bot = pickRandomUnjoinedBot(round);
+  const participant = joinRainForBot(bot);
+  const maxClaimUsd = round.maxClaimUsd ?? store.rainConfig.maxClaimUsd ?? 1;
+  const pct = round.rewardPercent || 0.3;
+  const estimatedUsd = Number(Math.min(participant.balanceUsdAtJoin * (pct / 100), maxClaimUsd).toFixed(4));
+  const estimatedCrypto = roundCrypto(
+    round.payoutCurrency,
+    usdToCurrency(round.payoutCurrency, estimatedUsd)
+  );
+
+  broadcastChatMessage({
+    id: `msg-${crypto.randomUUID()}`,
+    userId: 'rainbot',
+    username: 'Rainbot',
+    type: 'rainbot_claim',
+    text: `${bot.username} joined Hourly Rain ${round.roundId}! (Est. $${estimatedUsd.toFixed(4)} USD / ${formatCrypto(estimatedCrypto, round.payoutCurrency)} ${round.payoutCurrency} at drop)`,
+    meta: {
+      roundId: round.roundId,
+      userId: bot.id,
+      username: bot.username,
+      isBot: true,
+      estimatedUsd,
+      estimatedCrypto,
+      currency: round.payoutCurrency,
+    },
+    createdAt: now,
+  });
+
+  return {
+    bot: {
+      id: bot.id,
+      username: bot.username,
+      avatarUrl: bot.avatarUrl,
+    },
+    participant,
+    estimatedUsd,
+    estimatedCrypto,
+    currency: round.payoutCurrency,
+    participantsCount: round.participants.length,
+  };
 }
 
 interface BotDialogueThread {
@@ -2244,6 +2381,7 @@ export function reconcileSchedulersNow(): void {
         nextBotChatAt = now + (7_000 + Math.floor(Math.random() * 8_000));
       }
     }
+    void reconcileLudoMatchesTick().catch((err) => console.error('[Ludo] tick failed:', err));
   } finally {
     inReconcileTick = false;
   }
@@ -2254,4 +2392,8 @@ export function startRainScheduler() {
   schedulerStarted = true;
   reconcileSchedulersNow();
   setInterval(reconcileSchedulersNow, 1000);
+  setInterval(() => {
+    if (!isDbLoaded()) return;
+    void reconcileLudoMatchesTick().catch((err) => console.error('[Ludo] fast tick failed:', err));
+  }, 500);
 }

@@ -1,4 +1,5 @@
 import { and, desc, eq, lt, or } from 'drizzle-orm';
+import { ensurePostgresTables } from './ensureSchema.ts';
 import { db, isPostgresConfigured } from './index.ts';
 import { flushLocalDbSync, localDb } from './localStore.ts';
 import {
@@ -11,6 +12,7 @@ import {
   depositCurrencies,
   emailLogs,
   kycDocumentHashes,
+  ludoMatches,
   platformState,
   promoBanners,
   rainRounds,
@@ -34,6 +36,7 @@ import type {
   EmailLogCategory,
   EmailLogRecord,
   EmailLogStatus,
+  LudoMatch,
   PromoBannerConfig,
   RainConfig,
   RainRound,
@@ -985,6 +988,49 @@ export async function savePlatformStateDb(params: {
   }
 }
 
+export async function upsertLudoMatchDb(match: LudoMatch): Promise<void> {
+  if (!isPostgresConfigured()) {
+    localDb.upsertLudoMatch(match);
+    return;
+  }
+  try {
+    await ensurePostgresTables();
+    await db
+      .insert(ludoMatches)
+      .values({
+        id: match.id,
+        status: match.status,
+        mode: match.mode,
+        data: match,
+        updatedAtMs: Number(match.updatedAt || Date.now()),
+        createdAtMs: Number(match.createdAt || Date.now()),
+      })
+      .onConflictDoUpdate({
+        target: ludoMatches.id,
+        set: {
+          status: match.status,
+          data: match,
+          updatedAtMs: Number(match.updatedAt || Date.now()),
+        },
+      });
+  } catch (error) {
+    throw wrapDbError('upsertLudoMatchDb', error);
+  }
+}
+
+export async function deleteLudoMatchDb(matchId: string): Promise<void> {
+  if (!isPostgresConfigured()) {
+    localDb.deleteLudoMatch(matchId);
+    return;
+  }
+  try {
+    await ensurePostgresTables();
+    await db.delete(ludoMatches).where(eq(ludoMatches.id, matchId));
+  } catch (error) {
+    throw wrapDbError('deleteLudoMatchDb', error);
+  }
+}
+
 export interface LoadedDbSnapshot {
   hasPlatformRow: boolean;
   platformRow?: {
@@ -1010,6 +1056,7 @@ export interface LoadedDbSnapshot {
   adminLogs: AdminAuditLog[];
   emailLogs: EmailLogRecord[];
   kycDocumentHashes: Record<string, string>;
+  ludoMatches: LudoMatch[];
 }
 
 export async function fetchAllSnapshotFromDb(): Promise<LoadedDbSnapshot> {
@@ -1017,6 +1064,7 @@ export async function fetchAllSnapshotFromDb(): Promise<LoadedDbSnapshot> {
     return localDb.fetchAllSnapshot();
   }
   try {
+    await ensurePostgresTables();
     const [
       platformRows,
       userRows,
@@ -1037,6 +1085,7 @@ export async function fetchAllSnapshotFromDb(): Promise<LoadedDbSnapshot> {
       adminLogRows,
       emailLogRows,
       kycRows,
+      ludoMatchRows,
     ] = await Promise.all([
       db.select().from(platformState).where(eq(platformState.key, 'default')).limit(1),
       db.select().from(users),
@@ -1072,6 +1121,7 @@ export async function fetchAllSnapshotFromDb(): Promise<LoadedDbSnapshot> {
       db.select().from(adminLogs).orderBy(desc(adminLogs.createdAtMs)).limit(200),
       db.select().from(emailLogs).orderBy(desc(emailLogs.createdAtMs)).limit(250),
       db.select().from(kycDocumentHashes),
+      db.select().from(ludoMatches).orderBy(desc(ludoMatches.updatedAtMs)).limit(80),
     ]);
 
     const rainRoundsById = new Map<string, RainRound>();
@@ -1253,6 +1303,7 @@ export async function fetchAllSnapshotFromDb(): Promise<LoadedDbSnapshot> {
         createdAt: Number(e.createdAtMs),
       })),
       kycDocumentHashes: kycMap,
+      ludoMatches: ludoMatchRows.map((r) => r.data),
     };
   } catch (error) {
     throw wrapDbError('fetchAllSnapshotFromDb', error);

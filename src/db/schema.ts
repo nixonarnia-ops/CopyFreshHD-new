@@ -14,6 +14,7 @@ import type {
   CoinDropRecord,
   FairnessState,
   KycRecord,
+  LudoMatch,
   MinesSession,
   RainConfig,
   RainRound,
@@ -273,5 +274,14 @@ export const emailLogs = pgTable('email_logs', {
   status: text('status').notNull(),
   provider: text('provider').notNull(),
   errorMessage: text('error_message'),
+  createdAtMs: bigint('created_at_ms', { mode: 'number' }).notNull(),
+});
+
+export const ludoMatches = pgTable('ludo_matches', {
+  id: text('id').primaryKey(),
+  status: text('status').notNull(),
+  mode: text('mode').notNull(),
+  data: jsonb('data').$type<LudoMatch>().notNull(),
+  updatedAtMs: bigint('updated_at_ms', { mode: 'number' }).notNull(),
   createdAtMs: bigint('created_at_ms', { mode: 'number' }).notNull(),
 });

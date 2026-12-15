@@ -1,15 +1,20 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   Building2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
+  CloudRain,
   Crown,
   Dices,
   Folder,
   FolderOpen,
+  Gamepad2,
   Gem,
   Grid3X3,
+  Megaphone,
   Palette,
   Rocket,
   ShieldCheck,
@@ -19,6 +24,7 @@ import {
   Swords,
   TrendingUp,
   Trophy,
+  Users,
   Wallet,
 } from 'lucide-react';
 import originalZoneImg from '../assets/images/zone_original_casino_1797153402804.jpg';
@@ -158,7 +164,27 @@ const DEFAULT_HOME_HOUSE_EDGES: Record<GameType, number> = {
   slide: 1,
   color_game: 1,
   sands_of_amun: 1,
+  ludo: 2,
 };
+
+const SKILL_ZONE_GAMES: {
+  id: GameType;
+  name: string;
+  tagline: string;
+  meta: string;
+  icon: typeof Dices;
+  iconBg: string;
+}[] = [
+  {
+    id: 'ludo',
+    name: 'PvP Ludo',
+    tagline:
+      'Real-time 2P, 3P & 4P multiplayer lobbies using your USDT balance, or instant matches vs smart bots.',
+    meta: '2P · 3P · 4P · PvP & Bots',
+    icon: Dices,
+    iconBg: 'bg-gradient-to-br from-cyan-400 via-sky-500 to-amber-400 text-stone-950 shadow-xs',
+  },
+];
 
 function CasinoHologramSvg({ className = '' }: { className?: string }) {
   return (
@@ -372,6 +398,7 @@ function SportsHologramSvg({ className = '' }: { className?: string }) {
 export function HomeView({
   user,
   siteSettings,
+  promoBanners,
   rainConfig,
   onNavigateSection,
   onLaunchGame,
@@ -380,10 +407,70 @@ export function HomeView({
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [failedZoneImgs, setFailedZoneImgs] = useState<Partial<Record<HomeFolderId, boolean>>>({});
   const [openFolder, setOpenFolder] = useState<HomeFolderId | null>(null);
+  const [activePromoIdx, setActivePromoIdx] = useState(0);
+  const [promoPaused, setPromoPaused] = useState(false);
   const brandName = siteSettings?.siteName || 'HourDrop';
+
+  const enabledPromos = (Array.isArray(promoBanners) ? promoBanners : []).filter(
+    (b) => b && b.enabled
+  );
+
+  useEffect(() => {
+    if (enabledPromos.length <= 1 || promoPaused) return;
+    const timer = setInterval(() => {
+      setActivePromoIdx((idx) => (idx + 1) % enabledPromos.length);
+    }, 7000);
+    return () => clearInterval(timer);
+  }, [enabledPromos.length, promoPaused]);
+
+  const safePromoIdx =
+    enabledPromos.length > 0 ? activePromoIdx % enabledPromos.length : 0;
+  const activePromo = enabledPromos[safePromoIdx] ?? null;
 
   const markZoneImgFailed = (id: HomeFolderId) => {
     setFailedZoneImgs((prev) => ({ ...prev, [id]: true }));
+  };
+
+  const handlePromoCta = (target: PromoBannerConfig['ctaTarget']) => {
+    if (target === 'wallet') {
+      if (!user) onRequireAuth();
+      else onNavigateSection('wallet');
+    } else if (target === 'rain') {
+      onNavigateSection('rain');
+    } else {
+      onNavigateSection('games');
+    }
+  };
+
+  const getPromoStyle = (accent: PromoBannerConfig['accentColor']) => {
+    if (accent === 'amber') {
+      return {
+        border: 'border-amber-500/35 dark:border-amber-400/35',
+        glow: 'from-amber-500/18 via-orange-500/10 to-transparent',
+        kicker: 'text-amber-700 dark:text-amber-300',
+        cta: 'bg-gradient-to-r from-yellow-400 via-amber-400 to-orange-500 text-stone-950',
+        Icon: Trophy,
+        iconBox: 'bg-amber-500/15 border-amber-500/35 text-amber-600 dark:text-amber-400',
+      };
+    }
+    if (accent === 'emerald') {
+      return {
+        border: 'border-emerald-500/35 dark:border-emerald-400/35',
+        glow: 'from-emerald-500/18 via-teal-500/10 to-transparent',
+        kicker: 'text-emerald-700 dark:text-emerald-300',
+        cta: 'bg-gradient-to-r from-emerald-400 to-teal-400 text-stone-950',
+        Icon: CloudRain,
+        iconBox: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-600 dark:text-emerald-400',
+      };
+    }
+    return {
+      border: 'border-amber-500/35 dark:border-amber-400/30',
+      glow: 'from-red-500/15 via-amber-400/12 to-cyan-500/10',
+      kicker: 'text-amber-700 dark:text-amber-300',
+      cta: 'bg-gradient-to-r from-yellow-400 via-amber-400 to-orange-500 text-stone-950',
+      Icon: Megaphone,
+      iconBox: 'bg-amber-500/15 border-amber-500/35 text-amber-600 dark:text-amber-400',
+    };
   };
 
   return (
@@ -423,12 +510,20 @@ export function HomeView({
                 Select a Gaming Zone
               </h1>
               <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-400 max-w-xl leading-relaxed">
-                Enter the Original Zone to play provably fair games in a dedicated window.
+                Play provably fair originals or enter the Skill Game Zone for real-time PvP Ludo &amp; bot matches.
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => onLaunchGame('ludo')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-[#221F25] dark:hover:bg-[#2C2830] border border-stone-200 dark:border-amber-500/25 text-stone-900 dark:text-white font-semibold text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            >
+              <Swords className="w-4 h-4 text-cyan-500" />
+              <span>Play PvP Ludo</span>
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -443,6 +538,118 @@ export function HomeView({
           </div>
         </div>
       </section>
+
+      {/* Promotional Banners Section */}
+      {openFolder === null && activePromo && (
+        <section
+          aria-label="Promotional announcements"
+          onMouseEnter={() => setPromoPaused(true)}
+          onMouseLeave={() => setPromoPaused(false)}
+          className="animate-fade-up"
+        >
+          {(() => {
+            const style = getPromoStyle(activePromo.accentColor);
+            const PromoIcon = style.Icon;
+            return (
+              <div
+                className={`relative overflow-hidden rounded-2xl border ${style.border} bg-white dark:bg-[#18171A] p-5 sm:p-6 shadow-[0_18px_42px_-24px_rgba(245,158,11,0.35)]`}
+              >
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute inset-0 bg-gradient-to-r ${style.glow}`}
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 w-44 bg-gradient-to-r from-transparent via-white/15 dark:via-amber-300/10 to-transparent animate-shimmer-sweep"
+                />
+
+                <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                  <div className="flex items-start gap-4 min-w-0">
+                    <div
+                      className={`w-11 h-11 rounded-xl border ${style.iconBox} flex items-center justify-center shrink-0 mt-0.5`}
+                    >
+                      <PromoIcon className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-1.5 min-w-0">
+                      <div
+                        className={`text-[11px] font-mono font-bold uppercase tracking-[0.14em] ${style.kicker}`}
+                      >
+                        {activePromo.badge}
+                      </div>
+                      <h2 className="font-display text-lg sm:text-xl font-extrabold text-stone-950 dark:text-white tracking-tight leading-snug">
+                        {activePromo.title}
+                      </h2>
+                      <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 max-w-2xl leading-relaxed">
+                        {activePromo.subtitle}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    {enabledPromos.length > 1 && (
+                      <div className="inline-flex items-center gap-1 mr-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActivePromoIdx(
+                              (idx) => (idx - 1 + enabledPromos.length) % enabledPromos.length
+                            )
+                          }
+                          className="p-2 rounded-lg bg-stone-100 hover:bg-stone-200 dark:bg-[#221F25] dark:hover:bg-[#2C2830] border border-stone-200 dark:border-amber-500/20 text-stone-700 dark:text-stone-300 cursor-pointer transition-colors"
+                          aria-label="Previous promotion"
+                        >
+                          <ChevronLeft className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="px-2 text-[11px] font-mono tabular-nums text-stone-500 dark:text-stone-400">
+                          {safePromoIdx + 1}/{enabledPromos.length}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActivePromoIdx((idx) => (idx + 1) % enabledPromos.length)
+                          }
+                          className="p-2 rounded-lg bg-stone-100 hover:bg-stone-200 dark:bg-[#221F25] dark:hover:bg-[#2C2830] border border-stone-200 dark:border-amber-500/20 text-stone-700 dark:text-stone-300 cursor-pointer transition-colors"
+                          aria-label="Next promotion"
+                        >
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => handlePromoCta(activePromo.ctaTarget)}
+                      className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl ${style.cta} hover:brightness-105 font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer shadow-sm transition-all`}
+                    >
+                      <span>{activePromo.ctaText}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {enabledPromos.length > 1 && (
+                  <div className="relative z-10 mt-4 pt-3 border-t border-stone-200/70 dark:border-white/[0.08] flex flex-wrap items-center gap-2">
+                    {enabledPromos.map((banner, idx) => (
+                      <button
+                        key={banner.id}
+                        type="button"
+                        onClick={() => setActivePromoIdx(idx)}
+                        className={`text-left text-[11px] font-medium px-2.5 py-1 rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                          idx === safePromoIdx
+                            ? 'bg-amber-500/15 border-amber-500/45 text-amber-800 dark:text-amber-200 font-semibold'
+                            : 'bg-transparent border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
+                        }`}
+                      >
+                        {banner.title}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+        </section>
+      )}
 
       {openFolder === null ? (
         /* Animated 3D Folders Overview with Hologram Shadows */
@@ -559,7 +766,7 @@ export function HomeView({
             </button>
           </section>
 
-          {/* 2. Skill Game Zone (Coming Soon) */}
+          {/* 2. Skill Game Zone (Live — PvP Ludo) */}
           <section aria-labelledby="folder-skill-heading" className="flex flex-col">
             <div className="flex items-center justify-between px-1 mb-2.5">
               <h2
@@ -568,8 +775,8 @@ export function HomeView({
               >
                 2. Skill Game Zone
               </h2>
-              <span className="text-[11px] font-mono text-amber-600 dark:text-amber-400 font-semibold">
-                Coming Soon
+              <span className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400 font-semibold">
+                Live
               </span>
             </div>
 
@@ -581,34 +788,34 @@ export function HomeView({
               {/* Volumetric Shadow Hologram Under-Glow */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -bottom-3 inset-x-4 h-12 rounded-full bg-gradient-to-r from-amber-400/30 via-cyan-400/35 to-amber-500/30 dark:from-amber-400/35 dark:via-cyan-400/40 dark:to-amber-500/35 blur-2xl opacity-45 group-hover:opacity-90 transition-opacity duration-300"
+                className="pointer-events-none absolute -bottom-3 inset-x-4 h-12 rounded-full bg-gradient-to-r from-amber-400/30 via-cyan-400/40 to-amber-500/30 dark:from-amber-400/35 dark:via-cyan-400/45 dark:to-amber-500/35 blur-2xl opacity-55 group-hover:opacity-95 transition-opacity duration-300"
               />
 
               <div className="relative flex-1 flex flex-col">
                 {/* Folder Tab */}
-                <div className="inline-flex items-center gap-2 self-start px-4 py-1.5 rounded-t-xl border border-b-0 border-stone-200 dark:border-amber-500/25 bg-stone-100 dark:bg-[#1E1C21] text-[11px] font-mono font-semibold text-stone-700 dark:text-stone-300 transition-colors group-hover:border-cyan-400/50 relative z-10">
-                  <Folder className="w-3.5 h-3.5 text-amber-500/90" />
+                <div className="inline-flex items-center gap-2 self-start px-4 py-1.5 rounded-t-xl border border-b-0 border-cyan-500/35 bg-stone-100 dark:bg-[#1E1C21] text-[11px] font-mono font-semibold text-cyan-700 dark:text-cyan-300 transition-colors group-hover:border-cyan-400/70 relative z-10">
+                  <Folder className="w-3.5 h-3.5 text-cyan-500" />
                   <span>Skill Game Zone</span>
                 </div>
 
                 {/* Inner Peeking Sheets */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-5 left-4 right-10 h-16 rounded-xl border border-cyan-400/25 bg-gradient-to-br from-cyan-100/60 to-amber-100/40 dark:from-[#1B262B] dark:to-[#1E1C21] folder-sheet-left z-0"
+                  className="pointer-events-none absolute top-5 left-4 right-10 h-16 rounded-xl border border-cyan-400/30 bg-gradient-to-br from-cyan-100/70 to-amber-100/50 dark:from-[#1B262B] dark:to-[#1E1C21] folder-sheet-left z-0"
                 />
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-4 left-8 right-5 h-16 rounded-xl border border-amber-400/25 bg-gradient-to-br from-amber-100/60 to-stone-100/50 dark:from-[#262119] dark:to-[#1D1B20] folder-sheet-right z-0"
+                  className="pointer-events-none absolute top-4 left-8 right-5 h-16 rounded-xl border border-amber-400/30 bg-gradient-to-br from-amber-100/70 to-stone-100/50 dark:from-[#262119] dark:to-[#1D1B20] folder-sheet-right z-0"
                 />
 
                 {/* Front Animated Folder Cover + Themed Artwork + Hologram */}
-                <div className="folder-cover-3d relative z-10 flex-1 overflow-hidden rounded-2xl rounded-tl-none border border-stone-200 dark:border-amber-500/[0.22] bg-white dark:bg-[#18171A] flex flex-col justify-between shadow-[0_18px_36px_-18px_rgba(34,211,238,0.28)] group-hover:border-cyan-500/55 dark:group-hover:border-cyan-400/55 group-hover:shadow-[0_24px_46px_-14px_rgba(34,211,238,0.42)]">
+                <div className="folder-cover-3d relative z-10 flex-1 overflow-hidden rounded-2xl rounded-tl-none border border-stone-200 dark:border-cyan-500/30 bg-white dark:bg-[#18171A] flex flex-col justify-between shadow-[0_18px_36px_-18px_rgba(34,211,238,0.35)] group-hover:border-cyan-500/70 dark:group-hover:border-cyan-400/70 group-hover:shadow-[0_24px_46px_-14px_rgba(34,211,238,0.52)]">
                   {/* Themed Folder Topic Artwork */}
                   <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#141316]">
                     {!failedZoneImgs.skill ? (
                       <img
                         src={skillZoneImg}
-                        alt="Skill Game Zone tactical obsidian and gold chess strategy board"
+                        alt="Skill Game Zone tactical obsidian and gold strategy board"
                         referrerPolicy="no-referrer"
                         onError={() => markZoneImgFailed('skill')}
                         className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
@@ -639,7 +846,7 @@ export function HomeView({
                       <SkillHologramSvg className="w-full h-full" />
                     </div>
 
-                    <div className="absolute bottom-3 left-5 w-11 h-11 rounded-xl bg-white/90 dark:bg-[#221F25]/95 border border-amber-500/35 text-amber-600 dark:text-amber-400 flex items-center justify-center shadow-md backdrop-blur-xs transition-transform duration-200 group-hover:scale-105">
+                    <div className="absolute bottom-3 left-5 w-11 h-11 rounded-xl bg-gradient-to-br from-cyan-400 via-sky-400 to-amber-400 text-stone-950 flex items-center justify-center shadow-md transition-transform duration-200 group-hover:scale-105">
                       <Swords className="w-5 h-5" />
                     </div>
                   </div>
@@ -650,15 +857,18 @@ export function HomeView({
                         Skill Game Zone
                       </h3>
                       <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
-                        Head-to-head strategy matches and bracketed skill competitions.
+                        Live PvP Ludo in 2P, 3P &amp; 4P rooms using your USDT balance or vs smart bots.
                       </p>
                     </div>
 
-                    <div className="pt-4 border-t border-stone-200 dark:border-amber-500/[0.12] flex items-center justify-between text-xs font-mono text-stone-500 dark:text-stone-400">
-                      <span>PvP Lobbies</span>
-                      <span className="inline-flex items-center gap-1.5 text-amber-600 dark:text-amber-400 font-semibold">
-                        <Clock className="w-3.5 h-3.5" />
-                        <span>Coming Soon</span>
+                    <div className="pt-4 border-t border-stone-200 dark:border-amber-500/[0.14] flex items-center justify-between text-xs font-mono">
+                      <span className="inline-flex items-center gap-1.5 text-stone-600 dark:text-stone-300">
+                        <Users className="w-3.5 h-3.5 text-cyan-500" />
+                        <span>PvP &amp; Bots</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-cyan-400 via-sky-400 to-amber-400 group-hover:brightness-105 text-stone-950 font-sans font-bold text-xs shadow-xs transition-all">
+                        <span>Open</span>
+                        <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                       </span>
                     </div>
                   </div>
@@ -860,8 +1070,126 @@ export function HomeView({
             })}
           </div>
         </section>
+      ) : openFolder === 'skill' ? (
+        /* Animated Open Folder View: Skill Game Zone (Live PvP Ludo) */
+        <section className="relative overflow-hidden rounded-2xl border border-stone-200 dark:border-cyan-500/30 bg-white dark:bg-[#18171A] p-5 sm:p-6 space-y-5 animate-folder-open shadow-[0_24px_60px_-22px_rgba(34,211,238,0.28)]">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-20 right-6 w-72 h-56 opacity-20 dark:opacity-30 folder-hologram-proj"
+          >
+            <SkillHologramSvg className="w-full h-full" />
+          </div>
+
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-stone-200 dark:border-amber-500/[0.14]">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setOpenFolder(null)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 dark:bg-[#221F25] dark:hover:bg-[#2C2830] border border-stone-200 dark:border-amber-500/[0.15] text-xs font-semibold text-stone-800 dark:text-stone-200 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to Zones</span>
+              </button>
+
+              <div className="flex items-center gap-2">
+                <FolderOpen className="w-4 h-4 text-cyan-500 shrink-0" />
+                <div className="flex items-center gap-1.5 text-sm font-display font-bold text-stone-950 dark:text-white">
+                  <span className="text-stone-500 dark:text-stone-400 font-normal">Skill /</span>
+                  <span>Skill Game Zone</span>
+                </div>
+              </div>
+            </div>
+
+            <span className="text-xs font-mono text-emerald-600 dark:text-emerald-400 font-semibold tabular-nums">
+              PvP &amp; Bot Arena Live
+            </span>
+          </div>
+
+          <div className="relative z-10 grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {SKILL_ZONE_GAMES.map((g, idx) => {
+              const Icon = g.icon;
+              const edge = rainConfig.gameHouseEdges?.[g.id] ?? DEFAULT_HOME_HOUSE_EDGES[g.id];
+              const potPct = (100 - edge).toFixed(1);
+              const isPaused = Boolean(siteSettings?.disabledGames?.includes(g.id));
+
+              return (
+                <button
+                  key={g.id}
+                  type="button"
+                  style={{ animationDelay: `${idx * 40}ms` }}
+                  disabled={isPaused && !user?.isAdmin}
+                  onClick={() => onLaunchGame(g.id)}
+                  className={`group text-left rounded-2xl border border-stone-200 dark:border-cyan-500/30 bg-stone-50/75 dark:bg-[#111113] hover:border-cyan-400/70 p-5 flex flex-col justify-between gap-5 valence-card-hover animate-folder-item transition-colors ${
+                    isPaused && !user?.isAdmin ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3.5">
+                      <div
+                        className={`w-12 h-12 rounded-xl ${g.iconBg} flex items-center justify-center transition-transform duration-200 group-hover:scale-105`}
+                      >
+                        <Icon className="w-6 h-6" />
+                      </div>
+                      <div>
+                        <div className="font-mono text-[11px] uppercase tracking-wider text-cyan-600 dark:text-cyan-400 font-semibold">
+                          {g.meta}
+                        </div>
+                        <h3 className="font-display text-xl font-extrabold text-stone-950 dark:text-white">
+                          {g.name}
+                        </h3>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`font-mono tabular-nums text-xs font-semibold ${
+                        isPaused
+                          ? 'text-red-600 dark:text-red-400'
+                          : 'text-emerald-600 dark:text-emerald-400'
+                      }`}
+                    >
+                      {isPaused ? 'Paused' : `${potPct}% Pot Payout`}
+                    </span>
+                  </div>
+
+                  <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
+                    {g.tagline}
+                  </p>
+
+                  <div className="pt-3 border-t border-stone-200 dark:border-amber-500/[0.12] flex items-center justify-between gap-3">
+                    <span className="text-xs font-mono text-stone-500 dark:text-stone-400">
+                      Main Wallet PvP · 3-Wallet Bots
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-400 via-sky-400 to-amber-400 group-hover:brightness-105 text-stone-950 font-bold text-xs shadow-xs transition-all whitespace-nowrap shrink-0">
+                      <Gamepad2 className="w-3.5 h-3.5" />
+                      <span>Enter Arena</span>
+                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+
+            <div className="rounded-2xl border border-dashed border-stone-300 dark:border-amber-500/20 bg-stone-50/40 dark:bg-[#141316] p-5 flex flex-col justify-between gap-4">
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-amber-600 dark:text-amber-400 font-semibold">
+                  Upcoming Skill Brackets
+                </div>
+                <h3 className="font-display text-lg font-bold text-stone-900 dark:text-white">
+                  More Head-to-Head Modes Coming Soon
+                </h3>
+                <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
+                  Scheduled PvP Chess, Backgammon, and Dominoes brackets are next in line for the Skill Game Zone.
+                </p>
+              </div>
+              <div className="flex items-center justify-between text-xs font-mono text-stone-500 dark:text-stone-400 pt-3 border-t border-stone-200 dark:border-white/[0.06]">
+                <span>Real-time WebSocket Escrow</span>
+                <span className="text-amber-600 dark:text-amber-400 font-semibold">In Roadmap</span>
+              </div>
+            </div>
+          </div>
+        </section>
       ) : (
-        /* Animated Open Folder View: Skill Games or Sports Book (Coming Soon) */
+        /* Animated Open Folder View: Sports Book (Coming Soon) */
         <section className="relative overflow-hidden rounded-2xl border border-stone-200 dark:border-amber-500/25 bg-white dark:bg-[#18171A] p-6 sm:p-8 space-y-6 animate-folder-open">
           <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-stone-200 dark:border-amber-500/[0.12]">
             <div className="flex items-center gap-3">
@@ -877,7 +1205,7 @@ export function HomeView({
               <div className="flex items-center gap-2">
                 <FolderOpen className="w-4 h-4 text-amber-500 shrink-0" />
                 <span className="text-sm font-display font-bold text-stone-950 dark:text-white">
-                  {openFolder === 'skill' ? '2. Skill Game Zone' : '3. Sports Book Zone'}
+                  3. Sports Book Zone
                 </span>
               </div>
             </div>
@@ -891,14 +1219,10 @@ export function HomeView({
           <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-8 py-4">
             <div className="space-y-3 max-w-lg text-center md:text-left">
               <h3 className="font-display text-2xl font-extrabold text-stone-950 dark:text-white">
-                {openFolder === 'skill'
-                  ? 'Skill Game Zone Coming Soon'
-                  : 'Sports Book Zone Coming Soon'}
+                Sports Book Zone Coming Soon
               </h3>
               <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
-                {openFolder === 'skill'
-                  ? 'Competitive head-to-head strategy lobbies, skill ratings, and bracketed USDT tournaments are currently being built for this zone.'
-                  : 'Pre-match and live in-play odds across football, basketball, tennis, and esports with instant 3-wallet USDT settlement will launch in this zone soon.'}
+                Pre-match and live in-play odds across football, basketball, tennis, and esports with instant 3-wallet USDT settlement will launch in this zone soon.
               </p>
               <div className="pt-2">
                 <button
@@ -914,21 +1238,7 @@ export function HomeView({
             </div>
 
             <div className="w-full md:w-80 aspect-[16/9] shrink-0 relative rounded-xl overflow-hidden border border-stone-200 dark:border-amber-500/25 bg-[#141316] shadow-[0_18px_36px_-14px_rgba(245,158,11,0.35)]">
-              {openFolder === 'skill' ? (
-                !failedZoneImgs.skill ? (
-                  <img
-                    src={skillZoneImg}
-                    alt="Skill Game Zone obsidian and gold chess strategy board"
-                    referrerPolicy="no-referrer"
-                    onError={() => markZoneImgFailed('skill')}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center">
-                    <SkillHologramSvg className="w-40 h-32" />
-                  </div>
-                )
-              ) : !failedZoneImgs.sports ? (
+              {!failedZoneImgs.sports ? (
                 <img
                   src={sportsZoneImg}
                   alt="Sports Book Zone illuminated night stadium and golden trophy"

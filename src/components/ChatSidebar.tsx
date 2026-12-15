@@ -350,6 +350,9 @@ export function ChatSidebar({
     try {
       const res = await apiRequest<{
         rainType: 'balance' | 'wager';
+        joinedAsBot?: boolean;
+        bot?: { id: string; username: string; avatarUrl?: string };
+        participantsCount?: number;
         joined: { estimatedUsd: number; estimatedCrypto: number; currency: string };
         user: ClientUser;
         currentRainRound?: RainRound;
@@ -367,23 +370,33 @@ export function ChatSidebar({
       } else if (res.currentRainRound) {
         onRoundUpdate(res.currentRainRound);
       }
-      if (onRainJoined && activeRound) {
-        onRainJoined({
-          roundId: activeRound.roundId,
-          rainType: targetType,
-          estimatedUsd: res.joined.estimatedUsd,
-          estimatedCrypto: res.joined.estimatedCrypto,
-          currency: res.joined.currency,
+      if (res.joinedAsBot && res.bot) {
+        const joinCount = res.participantsCount ?? activeRound?.participants?.length ?? 1;
+        setClaimFeedback({
+          type: 'ok',
+          msg: `Joined ${targetType === 'wager' ? 'Wager' : 'Balance'} Rain as @${
+            res.bot.username
+          } (${joinCount} joiner${joinCount === 1 ? '' : 's'}). Click Join again for another bot.`,
+        });
+      } else {
+        if (onRainJoined && activeRound) {
+          onRainJoined({
+            roundId: activeRound.roundId,
+            rainType: targetType,
+            estimatedUsd: res.joined.estimatedUsd,
+            estimatedCrypto: res.joined.estimatedCrypto,
+            currency: res.joined.currency,
+          });
+        }
+        setClaimFeedback({
+          type: 'ok',
+          msg: `Joined ${targetType === 'wager' ? 'Wager' : 'Balance'} Rain (${
+            activeRound?.roundId || ''
+          })! Est. ${formatUsd(res.joined.estimatedUsd)} (${res.joined.estimatedCrypto} ${
+            res.joined.currency
+          }) at drop.`,
         });
       }
-      setClaimFeedback({
-        type: 'ok',
-        msg: `Joined ${targetType === 'wager' ? 'Wager' : 'Balance'} Rain (${
-          activeRound?.roundId || ''
-        })! Est. ${formatUsd(res.joined.estimatedUsd)} (${res.joined.estimatedCrypto} ${
-          res.joined.currency
-        }) at drop.`,
-      });
     } catch (err) {
       setClaimFeedback({
         type: 'err',
@@ -628,9 +641,9 @@ export function ChatSidebar({
     : safeSupportMessages;
 
   const content = (
-    <aside className="flex flex-col h-full bg-white dark:bg-[#18171A] border-l border-slate-200 dark:border-amber-500/[0.14]">
+    <aside className="flex flex-col h-full bg-[var(--valence-surface)] border-l border-[var(--wallet-border)] transition-colors duration-250">
       {/* Header + Public / Support Tabs */}
-      <div className="px-3.5 py-2.5 border-b border-slate-200 dark:border-amber-500/[0.14] bg-slate-50/70 dark:bg-[#111113] flex items-center justify-between gap-2 shrink-0">
+      <div className="px-3.5 py-2.5 border-b border-[var(--wallet-border)] bg-[var(--valence-inset)]/70 flex items-center justify-between gap-2 shrink-0 transition-colors duration-250">
         <div className="flex items-center gap-1 bg-slate-100 dark:bg-[#18171A] p-1 rounded-lg border border-slate-200 dark:border-amber-500/[0.14] flex-1">
           <button
             type="button"
@@ -690,7 +703,7 @@ export function ChatSidebar({
       </div>
 
       {/* Interactive Dual Claim Airdrop Card (Balance Rain + Wager Rain) */}
-      <div className="p-3 border-b border-slate-200 dark:border-amber-500/[0.14] bg-slate-50/80 dark:bg-[#111113]/80 shrink-0">
+      <div className="p-3 border-b border-[var(--wallet-border)] bg-[var(--valence-inset)]/60 shrink-0 transition-colors duration-250">
         <div
           className={`rounded-xl p-3 space-y-2.5 border ${
             rainCardMode === 'wager'
@@ -784,7 +797,16 @@ export function ChatSidebar({
                 </div>
               )}
 
-              {!inJoinWindow ? (
+              {user?.isAdmin && isLive ? (
+                <button
+                  type="button"
+                  disabled={claiming}
+                  onClick={() => void handleJoinRain('balance')}
+                  className="w-full py-2 px-3 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-semibold text-xs transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap"
+                >
+                  {claiming ? 'Joining Bot...' : 'Join as Random Bot'}
+                </button>
+              ) : !inJoinWindow ? (
                 <div className="w-full py-1.5 px-3 rounded-lg bg-white dark:bg-[#111113] border border-slate-200 dark:border-amber-500/[0.14] text-center text-[11px] font-mono text-slate-700 dark:text-slate-300">
                   {isLive
                     ? `Join opens in ${formatCountdown(msUntilJoinOpens)} (last ${effectiveJoinMins}m)`
@@ -878,7 +900,16 @@ export function ChatSidebar({
                 </div>
               )}
 
-              {!inWagerJoinWindow ? (
+              {user?.isAdmin && isWagerLive && rainConfig.wagerRainEnabled ? (
+                <button
+                  type="button"
+                  disabled={claiming}
+                  onClick={() => void handleJoinRain('wager')}
+                  className="w-full py-2 px-3 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap"
+                >
+                  {claiming ? 'Joining Bot...' : 'Join as Random Bot'}
+                </button>
+              ) : !inWagerJoinWindow ? (
                 <div className="w-full py-1.5 px-3 rounded-lg bg-white dark:bg-[#111113] border border-slate-200 dark:border-amber-500/[0.14] text-center text-[11px] font-mono text-slate-700 dark:text-slate-300">
                   {isWagerLive
                     ? `Join opens in ${formatCountdown(wagerMsUntilJoinOpens)} (last ${effectiveWagerJoinMins}m)`
@@ -1928,17 +1959,23 @@ export function ChatSidebar({
 
   return (
     <>
-      {/* Desktop docked sidebar */}
+      {/* Desktop docked sidebar with smooth opening animation */}
       {desktopOpen && (
-        <div className="hidden lg:block w-[300px] xl:w-[320px] 2xl:w-[340px] shrink-0 h-[calc(100dvh-59px)] sticky top-[59px]">
+        <div className="hidden lg:block w-[300px] xl:w-[320px] 2xl:w-[340px] shrink-0 h-[calc(100dvh-59px)] sticky top-[59px] animate-chat-open-right">
           {content}
         </div>
       )}
 
-      {/* Mobile slide-over drawer */}
+      {/* Mobile slide-over drawer with smooth opening animation */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex justify-end bg-slate-900/50 dark:bg-black/60 backdrop-blur-sm">
-          <div className="w-full max-w-sm h-full">{content}</div>
+        <div className="fixed inset-0 z-50 lg:hidden flex justify-end">
+          <div
+            className="fixed inset-0 bg-slate-900/50 dark:bg-black/60 backdrop-blur-sm animate-backdrop-fade"
+            onClick={onCloseMobile}
+          />
+          <div className="relative w-full max-w-sm h-full z-10 animate-drawer-in-right">
+            {content}
+          </div>
         </div>
       )}
     </>

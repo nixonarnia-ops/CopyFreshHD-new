@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Bell, ExternalLink, LogOut, Megaphone, Menu, MessageSquare, Wallet, X } from 'lucide-react';
 import { applyTheme, getStoredTheme, type ThemeMode } from './lib/theme';
+import { applyWalletTheme } from './lib/walletTheme';
 import {
   apiRequest,
   getSessionToken,
@@ -25,10 +26,12 @@ import type {
   AdminTxRequestAlert,
   BetRecord,
   ChatMessage,
+  ClientLudoMatch,
   ClientUser,
   CoinDropRecord,
   DepositCurrencyConfig,
   GameType,
+  LudoLobbySummary,
   PromoBannerConfig,
   RainConfig,
   RainRound,
@@ -90,6 +93,7 @@ const DEFAULT_RAIN_CONFIG: RainConfig = {
     slide: 1,
     color_game: 1,
     sands_of_amun: 1,
+    ludo: 2,
   },
 };
 
@@ -148,6 +152,8 @@ export default function App() {
   const [pinnedChatMessage, setPinnedChatMessage] = useState<ChatMessage | null>(null);
   const [coinDrops, setCoinDrops] = useState<CoinDropRecord[]>([]);
   const [triviaDrops, setTriviaDrops] = useState<TriviaDropRecord[]>([]);
+  const [ludoLobbies, setLudoLobbies] = useState<LudoLobbySummary[]>([]);
+  const [latestLudoMatch, setLatestLudoMatch] = useState<ClientLudoMatch | null>(null);
   const [recentBets, setRecentBets] = useState<BetRecord[]>([]);
   const [onlineCount, setOnlineCount] = useState<number>(1);
 
@@ -167,6 +173,10 @@ export default function App() {
 
   const [userNotifications, setUserNotifications] = useState<TxNotification[]>([]);
   const [adminAlerts, setAdminAlerts] = useState<AdminTxRequestAlert[]>([]);
+
+  useEffect(() => {
+    applyWalletTheme(selectedWallet, theme);
+  }, [selectedWallet, theme]);
 
   const [rainToast, setRainToast] = useState<{
     roundId: string;
@@ -334,6 +344,8 @@ export default function App() {
         pinnedChatMessage?: ChatMessage | null;
         coinDrops?: CoinDropRecord[];
         triviaDrops?: TriviaDropRecord[];
+        ludoLobbies?: LudoLobbySummary[];
+        activeLudoMatch?: ClientLudoMatch | null;
         recentBets: BetRecord[];
         onlineCount: number;
         serverBootId?: string;
@@ -383,6 +395,8 @@ export default function App() {
             pinnedChatMessage?: ChatMessage | null;
             coinDrops?: CoinDropRecord[];
             triviaDrops?: TriviaDropRecord[];
+            ludoLobbies?: LudoLobbySummary[];
+            activeLudoMatch?: ClientLudoMatch | null;
             recentBets: BetRecord[];
             onlineCount: number;
           }>('/api/bootstrap');
@@ -416,6 +430,12 @@ export default function App() {
           }
           if (Array.isArray(retry.triviaDrops)) {
             setTriviaDrops(retry.triviaDrops);
+          }
+          if (Array.isArray(retry.ludoLobbies)) {
+            setLudoLobbies(retry.ludoLobbies);
+          }
+          if (retry.activeLudoMatch) {
+            setLatestLudoMatch(retry.activeLudoMatch);
           }
           setRecentBets(Array.isArray(retry.recentBets) ? retry.recentBets : []);
           setOnlineCount(retry.onlineCount);
@@ -453,6 +473,12 @@ export default function App() {
       }
       if (Array.isArray(res.triviaDrops)) {
         setTriviaDrops(res.triviaDrops);
+      }
+      if (Array.isArray(res.ludoLobbies)) {
+        setLudoLobbies(res.ludoLobbies);
+      }
+      if (res.activeLudoMatch) {
+        setLatestLudoMatch(res.activeLudoMatch);
       }
       setRecentBets(Array.isArray(res.recentBets) ? res.recentBets : []);
       setOnlineCount(res.onlineCount);
@@ -589,6 +615,7 @@ export default function App() {
               pinnedChatMessage?: ChatMessage | null;
               coinDrops?: CoinDropRecord[];
               triviaDrops?: TriviaDropRecord[];
+              ludoLobbies?: LudoLobbySummary[];
               serverBootId?: string;
               recentBets: BetRecord[];
             };
@@ -635,6 +662,9 @@ export default function App() {
             if (Array.isArray(d.triviaDrops)) {
               setTriviaDrops(d.triviaDrops);
             }
+            if (Array.isArray(d.ludoLobbies)) {
+              setLudoLobbies(d.ludoLobbies);
+            }
             setRecentBets(Array.isArray(d.recentBets) ? d.recentBets : []);
           } else if (payload.event === 'presence:count') {
             const d = payload.data as { onlineCount: number };
@@ -665,6 +695,14 @@ export default function App() {
           } else if (payload.event === 'wager_race:updated') {
             if (Array.isArray(payload.data)) {
               setWagerRaces(payload.data as WagerRaceRecord[]);
+            }
+          } else if (payload.event === 'ludo:lobbies') {
+            if (Array.isArray(payload.data)) {
+              setLudoLobbies(payload.data as LudoLobbySummary[]);
+            }
+          } else if (payload.event === 'ludo:match') {
+            if (payload.data && typeof payload.data === 'object') {
+              setLatestLudoMatch(payload.data as ClientLudoMatch);
             }
           } else if (payload.event === 'support:message') {
             const msg = payload.data as SupportMessage;
@@ -1196,6 +1234,8 @@ export default function App() {
                 user={user}
                 siteSettings={siteSettings}
                 depositCurrencies={depositCurrencies}
+                selectedWallet={selectedWallet}
+                onSelectWallet={setSelectedWallet}
                 refreshTick={walletRefreshTick}
                 onUserUpdate={handleUserUpdate}
                 onDepositCurrenciesUpdated={setDepositCurrencies}
@@ -1376,8 +1416,11 @@ export default function App() {
           rates={rainConfig.rates}
           gameHouseEdges={rainConfig.gameHouseEdges}
           walletType={selectedWallet}
+          ludoLobbies={ludoLobbies}
+          latestLudoMatch={latestLudoMatch}
           disableEscapeClose={authModalOpen || fairnessModalOpen}
           onWalletTypeChange={setSelectedWallet}
+          onLobbiesUpdated={setLudoLobbies}
           onUserUpdate={handleUserUpdate}
           onBetCompleted={handleBetCompleted}
           onRequireAuth={() => setAuthModalOpen(true)}

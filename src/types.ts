@@ -12,7 +12,8 @@ export type GameType =
   | 'crash'
   | 'slide'
   | 'color_game'
-  | 'sands_of_amun';
+  | 'sands_of_amun'
+  | 'ludo';
 export type ColorGameChoice = 'red' | 'green' | 'violet';
 export type GameHouseEdges = Partial<Record<GameType, number>>;
 export type KenoRisk = 'low' | 'medium' | 'high';
@@ -674,4 +675,103 @@ export interface AdminUserDetailResponse {
   transactions: TransactionRecord[];
   recentBets: BetRecord[];
   supportMessages: SupportMessage[];
+}
+
+export type LudoColor = 'red' | 'green' | 'yellow' | 'blue';
+export type LudoMode = 'pvp' | 'bots';
+export type LudoMatchStatus = 'WAITING' | 'PLAYING' | 'FINISHED' | 'CANCELLED';
+export type LudoTurnPhase = 'ROLL' | 'MOVE';
+
+export interface LudoToken {
+  id: number;
+  progress: number;
+}
+
+export interface LudoSeat {
+  seatIndex: number;
+  color: LudoColor;
+  userId: string;
+  username: string;
+  avatarUrl?: string;
+  isBot: boolean;
+  joinedAt: number;
+  tokens: LudoToken[];
+  finishedCount: number;
+  capturesCount: number;
+  forfeited?: boolean;
+}
+
+export interface LudoMoveEvent {
+  seq: number;
+  seatIndex: number;
+  color: LudoColor;
+  username: string;
+  dice: number;
+  tokenId: number | null;
+  fromProgress: number;
+  toProgress: number;
+  captured: { seatIndex: number; color: LudoColor; tokenId: number; username: string }[];
+  reachedHome: boolean;
+  bonusTurn: boolean;
+  reason?: string;
+  at: number;
+}
+
+export interface ClientLudoMatch {
+  id: string;
+  mode: LudoMode;
+  playerCount: 2 | 3 | 4;
+  stakeUsdt: number;
+  walletType: WalletType;
+  houseEdgePercent: number;
+  potUsdt: number;
+  winnerPayoutUsdt: number;
+  status: LudoMatchStatus;
+  hostUserId: string;
+  hostUsername: string;
+  seats: LudoSeat[];
+  currentTurnSeatIndex: number;
+  turnPhase: LudoTurnPhase;
+  diceValue: number | null;
+  consecutiveSixes: number;
+  legalTokenIds: number[];
+  turnDeadlineAt: number;
+  winnerSeatIndex?: number;
+  winnerUserId?: string;
+  winnerUsername?: string;
+  moveSeq: number;
+  lastMove?: LudoMoveEvent | null;
+  recentMoves: LudoMoveEvent[];
+  serverSeed?: string;
+  serverSeedHash: string;
+  clientSeed: string;
+  rollCount: number;
+  createdAt: number;
+  startedAt?: number;
+  finishedAt?: number;
+  updatedAt: number;
+}
+
+export interface LudoLobbySummary {
+  id: string;
+  mode: LudoMode;
+  playerCount: 2 | 3 | 4;
+  stakeUsdt: number;
+  walletType: WalletType;
+  potUsdt: number;
+  winnerPayoutUsdt: number;
+  status: LudoMatchStatus;
+  hostUserId: string;
+  hostUsername: string;
+  seats: {
+    seatIndex: number;
+    color: LudoColor;
+    userId: string;
+    username: string;
+    avatarUrl?: string;
+    isBot: boolean;
+    finishedCount: number;
+  }[];
+  createdAt: number;
+  startedAt?: number;
 }

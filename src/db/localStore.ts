@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { sha256Hex } from '../../server/cryptoUtils.ts';
 import type {
@@ -10,6 +11,7 @@ import type {
   CoinDropRecord,
   DepositCurrencyConfig,
   EmailLogRecord,
+  LudoMatch,
   PromoBannerConfig,
   RainConfig,
   RainRound,
@@ -44,6 +46,7 @@ interface LocalDbFilePayload {
   adminLogs: AdminAuditLog[];
   emailLogs: EmailLogRecord[];
   kycDocumentHashes: Record<string, string>;
+  ludoMatches: Record<string, LudoMatch>;
 }
 
 function createEmptyPayload(): LocalDbFilePayload {
@@ -66,13 +69,21 @@ function createEmptyPayload(): LocalDbFilePayload {
     adminLogs: [],
     emailLogs: [],
     kycDocumentHashes: {},
+    ludoMatches: {},
   };
 }
 
-function getDbFilePath(): string {
+export function getDbFilePath(): string {
   const override = process.env['VALENCE_DB_FILE'];
   if (override && override.trim()) {
     return path.resolve(override.trim());
+  }
+  if (
+    process.env['VERCEL'] ||
+    process.env['VERCEL_ENV'] ||
+    process.env['AWS_LAMBDA_FUNCTION_NAME']
+  ) {
+    return path.join(os.tmpdir(), 'hourdrop-valence-db.json');
   }
   return path.resolve(process.cwd(), '.data', 'valence-db.json');
 }
@@ -111,6 +122,7 @@ function ensureLoaded(): LocalDbFilePayload {
         adminLogs: Array.isArray(parsed.adminLogs) ? parsed.adminLogs : [],
         emailLogs: Array.isArray(parsed.emailLogs) ? parsed.emailLogs : [],
         kycDocumentHashes: parsed.kycDocumentHashes || {},
+        ludoMatches: parsed.ludoMatches || {},
       };
       return cachedPayload;
     }
@@ -507,6 +519,29 @@ export const localDb = {
     scheduleFlush();
   },
 
+  upsertLudoMatch(match: LudoMatch): void {
+    const db = ensureLoaded();
+    db.ludoMatches[match.id] = structuredClone(match);
+    const entries = Object.values(db.ludoMatches);
+    if (entries.length > 150) {
+      entries.sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+      const trimmed: Record<string, LudoMatch> = {};
+      for (const item of entries.slice(0, 120)) {
+        trimmed[item.id] = item;
+      }
+      db.ludoMatches = trimmed;
+    }
+    scheduleFlush();
+  },
+
+  deleteLudoMatch(matchId: string): void {
+    const db = ensureLoaded();
+    if (db.ludoMatches[matchId]) {
+      delete db.ludoMatches[matchId];
+      scheduleFlush();
+    }
+  },
+
   fetchAllSnapshot(): LoadedDbSnapshot {
     const db = ensureLoaded();
     const hasPlatformRow = Boolean(db.platformRow);
@@ -552,12 +587,16 @@ export const localDb = {
         .slice(-200)
         .map((m) => structuredClone(m)),
       supportMessages: Object.values(db.supportMessages)
-        .sort((a, b) => Number(a.createdAt) - Number(b.createdAt))
+        .sort((a, b) => Number(a.createdAt) - Number(a.createdAt))
         .slice(-1500)
         .map((s) => structuredClone(s)),
       adminLogs: db.adminLogs.slice(0, 200).map((l) => structuredClone(l)),
       emailLogs: db.emailLogs.slice(0, 250).map((e) => structuredClone(e)),
       kycDocumentHashes: { ...db.kycDocumentHashes },
+      ludoMatches: Object.values(db.ludoMatches || {})
+        .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
+        .slice(0, 80)
+        .map((m) => structuredClone(m)),
     };
   },
 };

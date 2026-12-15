@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { isPostgresConfigured } from './index.ts';
+import { POSTGRES_BOOTSTRAP_STATEMENTS } from './ensureSchema.ts';
 import { flushLocalDbSync, resetLocalDbCacheForTests } from './localStore.ts';
 import {
   createSessionDb,
@@ -13,10 +14,11 @@ import {
   getUserByIdDb,
   savePlatformStateDb,
   upsertBetDb,
+  upsertLudoMatchDb,
   upsertTransactionDb,
   upsertUserDb,
 } from './repository.ts';
-import type { BetRecord, TransactionRecord, UserRecord } from '../../server/types.ts';
+import type { BetRecord, LudoMatch, TransactionRecord, UserRecord } from '../../server/types.ts';
 import { DEFAULT_SITE_SETTINGS, ensureDbLoaded, store } from '../../server/store.ts';
 
 function makeTempDbFile(): string {
@@ -256,3 +258,69 @@ test('HourDrop branding default and legacy Valence migration on initial DB load'
   }
 });
 
+test('POSTGRES_BOOTSTRAP_STATEMENTS creates deposit_currencies, ludo_matches, and all core tables', () => {
+  const joined = POSTGRES_BOOTSTRAP_STATEMENTS.join('\n');
+  assert.ok(joined.includes('CREATE TABLE IF NOT EXISTS "deposit_currencies"'));
+  assert.ok(joined.includes('CREATE TABLE IF NOT EXISTS "ludo_matches"'));
+  assert.ok(joined.includes('CREATE TABLE IF NOT EXISTS "platform_state"'));
+  assert.ok(joined.includes('CREATE TABLE IF NOT EXISTS "promo_banners"'));
+  assert.ok(joined.includes('CREATE TABLE IF NOT EXISTS "users"'));
+});
+
+test('Ludo matches persist and reload cleanly via repository', async () => {
+  const prevHost = process.env['SQL_HOST'];
+  const prevFile = process.env['VALENCE_DB_FILE'];
+  delete process.env['SQL_HOST'];
+  const tempFile = makeTempDbFile();
+  process.env['VALENCE_DB_FILE'] = tempFile;
+  resetLocalDbCacheForTests();
+
+  try {
+    const now = Date.now();
+    const match: LudoMatch = {
+      id: 'ludo_persist_1',
+      mode: 'pvp',
+      playerCount: 2,
+      stakeUsdt: 5,
+      walletType: 'main',
+      houseEdgePercent: 2,
+      potUsdt: 10,
+      winnerPayoutUsdt: 9.8,
+      status: 'WAITING',
+      hostUserId: 'usr_1',
+      hostUsername: 'Alice',
+      seats: [],
+      currentTurnSeatIndex: 0,
+      turnPhase: 'ROLL',
+      diceValue: null,
+      consecutiveSixes: 0,
+      legalTokenIds: [],
+      turnDeadlineAt: now + 25_000,
+      moveSeq: 0,
+      recentMoves: [],
+      serverSeed: 'secret',
+      serverSeedHash: 'hash',
+      clientSeed: 'client',
+      rollCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await upsertLudoMatchDb(match);
+    flushLocalDbSync();
+    resetLocalDbCacheForTests();
+
+    const snap = await fetchAllSnapshotFromDb();
+    assert.equal(snap.ludoMatches.length, 1);
+    assert.equal(snap.ludoMatches[0].id, 'ludo_persist_1');
+    assert.equal(snap.ludoMatches[0].winnerPayoutUsdt, 9.8);
+  } finally {
+    resetLocalDbCacheForTests();
+    if (prevHost !== undefined) process.env['SQL_HOST'] = prevHost;
+    if (prevFile !== undefined) {
+      process.env['VALENCE_DB_FILE'] = prevFile;
+    } else {
+      delete process.env['VALENCE_DB_FILE'];
+    }
+    fs.rmSync(path.dirname(tempFile), { recursive: true, force: true });
+  }
+});
