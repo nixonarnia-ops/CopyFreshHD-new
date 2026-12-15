@@ -169,7 +169,7 @@ export function ChatSidebar({
   const [triviaFeedback, setTriviaFeedback] = useState<
     Record<string, { ok: boolean; msg: string }>
   >({});
-  const feedEndRef = useRef<HTMLDivElement | null>(null);
+  const publicFeedRef = useRef<HTMLDivElement | null>(null);
 
   // Admin inline tip popover inside chat
   const [tipTarget, setTipTarget] = useState<{ userId: string; username: string } | null>(null);
@@ -186,7 +186,7 @@ export function ChatSidebar({
   const [supportInput, setSupportInput] = useState('');
   const [supportSending, setSupportSending] = useState(false);
   const [supportError, setSupportError] = useState('');
-  const supportEndRef = useRef<HTMLDivElement | null>(null);
+  const supportFeedRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -195,13 +195,15 @@ export function ChatSidebar({
 
   useEffect(() => {
     if (activeTab === 'public') {
-      feedEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      const feed = publicFeedRef.current;
+      feed?.scrollTo({ top: feed.scrollHeight, behavior: 'smooth' });
     }
   }, [safeMessages.length, activeTab]);
 
   useEffect(() => {
     if (activeTab === 'support') {
-      supportEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      const feed = supportFeedRef.current;
+      feed?.scrollTo({ top: feed.scrollHeight, behavior: 'smooth' });
     }
   }, [supportMessages.length, adminThreads.length, selectedAdminUserId, activeTab]);
 
@@ -1048,7 +1050,10 @@ export function ChatSidebar({
           )}
 
           {/* Live Public Messages Feed */}
-          <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+          <div
+            ref={publicFeedRef}
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 space-y-2.5"
+          >
             {safeMessages.map((m) => {
               const timeStr = new Date(m.createdAt).toLocaleTimeString([], {
                 hour: '2-digit',
@@ -1721,7 +1726,6 @@ export function ChatSidebar({
                 </div>
               );
             })}
-            <div ref={feedEndRef} />
           </div>
 
           {/* Public Chat Input */}
@@ -1874,7 +1878,10 @@ export function ChatSidebar({
                 </div>
               )}
 
-              <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+              <div
+                ref={supportFeedRef}
+                className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 space-y-2.5"
+              >
                 {activeSupportFeed.length === 0 ? (
                   <div className="text-center text-xs text-slate-500 dark:text-slate-400 py-8 px-3">
                     {user.isAdmin
@@ -1919,7 +1926,6 @@ export function ChatSidebar({
                     );
                   })
                 )}
-                <div ref={supportEndRef} />
               </div>
 
               <form
@@ -1968,12 +1974,12 @@ export function ChatSidebar({
 
       {/* Mobile slide-over drawer with smooth opening animation */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex justify-end">
+        <div className="fixed inset-0 z-50 lg:hidden flex justify-end h-dvh min-h-0">
           <div
             className="fixed inset-0 bg-slate-900/50 dark:bg-black/60 backdrop-blur-sm animate-backdrop-fade"
             onClick={onCloseMobile}
           />
-          <div className="relative w-full max-w-sm h-full z-10 animate-drawer-in-right">
+          <div className="relative w-full max-w-sm h-full min-h-0 z-10 animate-drawer-in-right">
             {content}
           </div>
         </div>

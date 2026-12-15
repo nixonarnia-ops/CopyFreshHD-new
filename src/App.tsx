@@ -1404,7 +1404,7 @@ export default function App() {
             src="/assets/aistudio/1797083378671_bf045f2e.jpg"
             alt=""
             draggable={false}
-            className="h-10 w-10 rounded-xl border border-white/40 object-cover shadow-md"
+            className="mobile-wallet-logo h-10 w-10 rounded-xl object-cover"
           />
           <span className="sr-only">Wallet</span>
         </button>

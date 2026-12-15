@@ -1061,11 +1061,12 @@
   justify-self: center;
   margin-top: -1.05rem;
   border-radius: 1.45rem;
-  background: var(--wallet-accent);
-  color: #111113;
-  box-shadow: 0 10px 24px -8px color-mix(in srgb, var(--wallet-accent) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--wallet-accent) 38%, transparent);
+  background: rgba(15, 23, 42, 0.96);
+  color: white;
+  box-shadow: 0 10px 24px -8px color-mix(in srgb, var(--wallet-accent) 36%, transparent);
   cursor: pointer;
-  transition: transform 160ms ease, background-color 160ms ease;
+  transition: transform 160ms ease, border-color 200ms ease, box-shadow 200ms ease;
 }
 
 .mobile-wallet-tab:active {
@@ -1073,7 +1074,14 @@
 }
 
 .mobile-wallet-tab.is-active {
-  background: var(--wallet-accent-strong);
+  border-color: color-mix(in srgb, var(--wallet-accent) 62%, transparent);
+  box-shadow: 0 10px 26px -8px color-mix(in srgb, var(--wallet-accent) 48%, transparent);
+}
+
+.mobile-wallet-logo {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 0 12px -4px color-mix(in srgb, var(--wallet-accent) 72%, transparent);
+  animation: mobile-wallet-logo-float 3.2s ease-in-out infinite;
 }
 
 .wallet-theme-accent-icon {
@@ -1210,15 +1218,20 @@
   left: -40%;
   top: -40%;
   pointer-events: none;
-  opacity: 0.04;
+  --panel-ambient-opacity-min: 0.025;
+  --panel-ambient-opacity-max: 0.055;
+  opacity: var(--panel-ambient-opacity-min);
   background:
     radial-gradient(circle at 30% 25%, var(--wallet-accent), transparent 15%),
     radial-gradient(circle at 72% 68%, var(--wallet-accent-strong), transparent 18%);
-  animation: panel-ambient-drift 28s ease-in-out infinite alternate;
+  animation:
+    panel-ambient-drift 28s ease-in-out infinite alternate,
+    panel-ambient-pulse 9s ease-in-out infinite;
 }
 
 .dark .panel-animated-bg::before {
-  opacity: 0.06;
+  --panel-ambient-opacity-min: 0.045;
+  --panel-ambient-opacity-max: 0.085;
 }
 
 @keyframes home-logo-drift {
@@ -1245,6 +1258,24 @@
   }
   100% {
     transform: translate3d(2%, 1.5%, 0) scale(1.035);
+  }
+}
+
+@keyframes panel-ambient-pulse {
+  0%, 100% {
+    opacity: var(--panel-ambient-opacity-min);
+  }
+  50% {
+    opacity: var(--panel-ambient-opacity-max);
+  }
+}
+
+@keyframes mobile-wallet-logo-float {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-2px) scale(1.045);
   }
 }
 
@@ -1305,7 +1336,8 @@
   }
   .home-hero-logo-glow,
   .home-hero-aurora,
-  .panel-animated-bg::before {
+  .panel-animated-bg::before,
+  .mobile-wallet-logo {
     animation: none !important;
   }
   .valence-card-hover:hover,
