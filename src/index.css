@@ -366,6 +366,38 @@ html:not(.dark) [class~="bg-white/95"] {
   }
 }
 
+@keyframes valence-scale-pop {
+  0% {
+    transform: scale(0.94);
+  }
+  55% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes valence-scale-breathe {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.07);
+  }
+}
+
+@keyframes valence-card-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
 @keyframes valence-ambient-float {
   0%, 100% {
     transform: translate3d(0, 0, 0) scale(1);
@@ -458,6 +490,18 @@ html:not(.dark) [class~="bg-white/95"] {
   animation: valence-slot-bounce 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.animate-scale-pop {
+  animation: valence-scale-pop 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-scale-breathe {
+  animation: valence-scale-breathe 2.4s ease-in-out infinite;
+}
+
+.animate-card-enter {
+  animation: valence-card-enter 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 .animate-ambient-float {
   animation: valence-ambient-float 5.5s ease-in-out infinite;
 }
@@ -479,7 +523,19 @@ html:not(.dark) [class~="bg-white/95"] {
 }
 
 .valence-card-hover:hover {
-  transform: translate3d(0, -3px, 0);
+  transform: translate3d(0, -4px, 0) scale(1.018);
+}
+
+.game-control-scale {
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), filter 160ms ease;
+}
+
+.game-control-scale:hover:not(:disabled) {
+  transform: scale(1.035);
+}
+
+.game-control-scale:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 @keyframes hourdrop-wing-left {
@@ -1389,6 +1445,9 @@ html:not(.dark) [class~="bg-white/95"] {
   .animate-rocket-hover,
   .animate-prism-spin,
   .animate-slot-bounce,
+  .animate-scale-pop,
+  .animate-scale-breathe,
+  .animate-card-enter,
   .animate-ambient-float,
   .animate-fade-up,
   .animate-aurora,

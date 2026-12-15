@@ -446,6 +446,7 @@ export function CrashGame({
               type="button"
               disabled={loading || animating}
               onClick={handlePlay}
+              data-auto-bet-play="true"
               className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-400 hover:to-rose-400 text-white font-bold text-xs sm:text-sm transition-all shadow-lg shadow-orange-500/25 disabled:opacity-50 cursor-pointer whitespace-nowrap"
             >
               {loading || animating ? 'Flying...' : user ? 'Launch Crash' : 'Sign In to Play'}

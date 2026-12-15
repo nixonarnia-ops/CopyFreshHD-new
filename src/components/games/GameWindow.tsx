@@ -45,6 +45,7 @@ import { SlideGame } from './SlideGame';
 import { ColorGame } from './ColorGame';
 import { SandsOfAmunGame } from './SandsOfAmunGame';
 import { LudoGame } from './LudoGame';
+import { AutoBetPanel } from './AutoBetPanel';
 
 const DEFAULT_GAME_HOUSE_EDGES: Record<GameType, number> = {
   mines: 1,
@@ -249,7 +250,7 @@ export function GameWindow({
 
           <div className="flex items-center gap-2 min-w-0">
             <div
-              className={`w-7 h-7 rounded-lg ${meta.iconBg} flex items-center justify-center shrink-0 shadow-xs`}
+              className={`w-7 h-7 rounded-lg ${meta.iconBg} flex items-center justify-center shrink-0 shadow-xs animate-scale-breathe`}
             >
               <GameIcon className="w-3.5 h-3.5" />
             </div>
@@ -316,6 +317,20 @@ export function GameWindow({
                 ? `This game (${meta.label}) is paused for players. Admin preview active.`
                 : `This game (${meta.label}) is temporarily paused by site administrators.`}
             </div>
+          )}
+
+          {game !== 'ludo' && (
+            <AutoBetPanel
+              balance={selectedBalance}
+              userSignedIn={Boolean(user)}
+              onRequireAuth={onRequireAuth}
+              unsupported={
+                game === 'sands_of_amun' ||
+                game === 'mines' ||
+                game === 'tower' ||
+                game === 'blackjack'
+              }
+            />
           )}
 
           <div key={game} className="animate-game-pop">
